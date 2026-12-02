@@ -1,25 +1,19 @@
-// The map wall: one errand day replayed on the real timetable. Every model is a unit with its own clock; the
-// optimal plan runs in gold; a plan that reaches a closed store or misses a time pages in as an alert.
-import maplibregl from "maplibre-gl";
-import { MapboxOverlay } from "@deck.gl/mapbox";
-import { TripsLayer } from "@deck.gl/geo-layers";
-import { ScatterplotLayer, TextLayer } from "@deck.gl/layers";
-import { MAP_STYLE } from "./mapstyle";
-import { Flaps } from "./flaps";
+import { RouteMap } from "./route-map";
+import { lineSample, referenceColor } from "./route-lines.mjs";
+import { legendItem, routeCaption, sequenceItems } from "../paper/figure1.mjs";
+import { verdictInfo } from "./verdicts.mjs";
 import {
   type Bundle, type OraclePlan, type Plan, type TaskInfo, type TimedPoint, type XY,
-  CATEGORY, MODE_LABEL, clock, dateLabel, escapeHtml, gap, hexToRgb, modelColor, modelName,
+  clock, dateLabel, escapeHtml, modelColor, modelDash, modelName,
 } from "./data";
 
-const GOLD = "#f0a500";
-const ALERT: [number, number, number] = [229, 72, 77];
 const SPEEDS = [6, 18]; // replay minutes per second
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 interface Unit {
   id: string;
   name: string;
   color: string;
+  dash: number[];
   optimal: boolean;
   plan: Plan | null;
   oracle: OraclePlan | null;
@@ -28,20 +22,20 @@ interface Unit {
 }
 
 interface Alert {
+  id: string;
   at: XY;
   time: number;
   label: string;
-  stack: number; // labels at nearby places stack instead of overlapping
-  atEnd: boolean; // late at the meet-up: stacks above; a failure at a store hangs below its point
+  stack: number;
+  atEnd: boolean;
 }
 
 export class Replay {
-  private map: maplibregl.Map;
-  private overlay: MapboxOverlay;
+  private readonly map: RouteMap;
+  private routes: { id: string; name: string; color: string; dash: number[]; optimal: boolean; path: TimedPoint[]; stops: XY[] }[] = [];
   private units: Unit[] = [];
   private alerts: Alert[] = [];
   private task!: TaskInfo;
-  private mode = "open_book";
   private t = 0;
   private t0 = 0;
   private t1 = 0;
@@ -49,31 +43,17 @@ export class Replay {
   private speed = 0;
   private last = 0;
   private focus: string | null = null;
-  private readonly clockFlaps = new Flaps(8, { align: "right", size: "m" });
+  private pinned: string | null = null;
+  private playbackId = 0;
+  private steppedPlayback = 0;
+  private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  private timelineUnit?: Unit;
+  private eventTimes: number[] = [];
+  private renderedMinute = -1;
 
   constructor(private readonly data: Bundle, private readonly root: HTMLElement,
-              private readonly onChange: (task: string, mode: string) => void) {
-    this.map = new maplibregl.Map({
-      container: root.querySelector<HTMLElement>(".map")!,
-      style: MAP_STYLE,
-      center: [-122.43, 37.765],
-      zoom: 12.2,
-      pitch: 48,
-      bearing: -16,
-      attributionControl: { compact: true },
-      cooperativeGestures: matchMedia("(pointer: coarse)").matches,
-    });
-    this.overlay = new MapboxOverlay({ layers: [] });
-    this.map.addControl(this.overlay as unknown as maplibregl.IControl);
-    this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "bottom-right");
-    root.querySelector(".clock-flaps")!.append(this.clockFlaps.el);
-    this.map.once("load", () => this.task && this.frame());
-    this.map.on("idle", () => (document.documentElement.dataset.mapIdle = "1")); // tiles drawn: screenshots wait on it
-    let pending = 0;
-    addEventListener("resize", () => {
-      clearTimeout(pending);
-      pending = window.setTimeout(() => this.task && this.frame(), 150);
-    });
+              private readonly onChange: (task: string) => void) {
+    this.map = new RouteMap(this.$(".map"));
     this.wire();
   }
 
@@ -87,252 +67,291 @@ export class Replay {
       this.pause();
       this.seek(Number(scrub.value));
     });
+    scrub.addEventListener("keydown", (event) => {
+      // Native range inputs round the thumb to its step before the fractional replay clock.
+      if (event.key !== "Home" && event.key !== "End") return;
+      event.preventDefault();
+      this.pause();
+      this.seek(event.key === "Home" ? this.t0 : this.t1);
+    });
     this.$(".play").addEventListener("click", () => (this.playing ? this.pause() : this.play()));
     this.$(".speed").addEventListener("click", () => {
       this.speed = (this.speed + 1) % SPEEDS.length;
       const rate = `${SPEEDS[this.speed] / SPEEDS[0]}×`;
       this.$(".speed").textContent = rate;
-      this.$(".speed").setAttribute("aria-label", `Replay speed ${rate}`);
+      const travelRate = `${SPEEDS[this.speed]} replay minutes per second`;
+      this.$(".speed").title = travelRate;
+      this.$(".speed").setAttribute("aria-label", `Replay speed ${rate}, ${travelRate}`);
     });
-    this.root.querySelectorAll<HTMLButtonElement>(".mode-switch button").forEach((b) =>
-      b.addEventListener("click", () => this.onChange(this.task.id, b.dataset.mode!)));
+    this.root.querySelectorAll<HTMLButtonElement>(".event-step").forEach((button) => {
+      button.addEventListener("click", () => {
+        const next = button.dataset.step === "1"
+          ? this.eventTimes.find((time) => time > this.t)
+          : this.eventTimes.filter((time) => time < this.t).at(-1);
+        if (next != null) {
+          this.pause();
+          this.seek(next);
+        }
+      });
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.pause();
+    });
     (this.$(".task-select") as HTMLSelectElement).addEventListener("change", (e) =>
-      this.onChange((e.target as HTMLSelectElement).value, this.mode));
-    this.$(".request-more").addEventListener("click", () => {
-      const open = this.$(".ticket-request").classList.toggle("is-open");
-      this.$(".request-more").textContent = open ? "Less" : "Full request";
-      this.$(".request-more").setAttribute("aria-expanded", String(open));
-    });
-    addEventListener("keydown", (e) => {
-      if (e.key === " " && document.activeElement === document.body && this.inView()) {
-        e.preventDefault();
-        this.playing ? this.pause() : this.play();
-      }
-    });
+      this.onChange((e.target as HTMLSelectElement).value));
+
   }
 
-  private inView() {
-    const r = this.root.getBoundingClientRect();
-    return r.bottom > 0 && r.top < innerHeight;
-  }
-
-  show(taskId: string, mode: string, autoplay = false) {
+  show(taskId: string, mode: string) {
     const task = this.data.tasks.find((t) => t.id === taskId) ?? this.data.tasks[0];
     const entry = this.data.plans[task.id];
+    this.pause();
+    this.focus = this.pinned = null;
     this.task = task;
-    this.mode = mode;
     const reference = mode === "closed_book" ? entry.optimal_all_sf : entry.optimal;
+    this.$(".caption-text").textContent = routeCaption(task, mode, reference, this.data.meta.routed_hops);
+    this.$(".day-context").textContent = `${dateLabel(task.date)} · ${task.errands.length} errands · ${task.start.label}`;
+    this.$(".day-request").textContent = task.prompt || "No errand brief in this record.";
     const models = this.data.meta.models;
     this.units = [
-      ...(reference ? [{ id: "optimal", name: "Optimal plan", color: GOLD, optimal: true, plan: null, oracle: reference,
+      ...(reference ? [{ id: "optimal", name: "Optimal plan", color: referenceColor, dash: [], optimal: true, plan: null, oracle: reference,
         path: reference.path ?? [] }] : []),
       ...models.map((m) => {
         const plan = entry.plans.find((p) => p.model === m && p.mode === mode && !p.baseline) ?? null;
-        return { id: m, name: modelName(m), color: modelColor(m, models), optimal: false, plan, oracle: null,
+        return { id: m, name: modelName(m), color: modelColor(m, models), dash: modelDash(m, models), optimal: false, plan, oracle: null,
           path: plan?.path ?? [] };
       }),
     ];
-    this.alerts = stack(this.units.flatMap((u) => alertOf(u, task)), task);
+    this.routes = this.units.map(({ id, name, color, dash, optimal, path, plan, oracle }) => ({
+      id, name, color, dash, optimal, path: path.length > 1 ? path : [],
+      stops: (oracle?.stops ?? plan?.stops ?? []).flatMap((stop) => stop.at && stop.arrive != null ? [stop.at] : []),
+    }));
+    this.alerts = stack(this.units.flatMap((u) => alertOf(u, task)));
     this.t0 = task.start.depart;
-    this.t1 = Math.max(this.t0 + 30, ...this.units.flatMap((u) => u.path.map((p) => p[2]))) + 6;
+    // The last errand can take several minutes after the last movement on the map.
+    this.t1 = Math.max(this.t0, ...this.units.map((u) => Math.max(
+      u.path.at(-1)?.[2] ?? 0, u.oracle?.finish ?? 0, u.plan?.finish ?? 0, u.plan?.end_arrive ?? 0,
+      ...(u.plan?.stops ?? []).map((s) => s.done ?? 0),
+    )));
+    this.$(".transport").hidden = this.t0 === this.t1;
+    this.$(".route-message").textContent = this.t0 === this.t1 ? "No timed routes for this errand day." : "";
     const scrub = this.$(".scrub") as HTMLInputElement;
     scrub.min = String(this.t0);
     scrub.max = String(this.t1);
     scrub.step = "0.5";
-    this.renderTicket();
     this.renderUnits();
-    this.root.querySelectorAll<HTMLButtonElement>(".mode-switch button").forEach((b) =>
-      b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
     (this.$(".task-select") as HTMLSelectElement).value = task.id;
-    this.frame();
-    this.seek(autoplay && !reduceMotion.matches ? this.t0 : this.t1);
-    if (autoplay && !reduceMotion.matches) this.play();
+    this.$(".timeline-start").textContent = clock(this.t0);
+    this.$(".timeline-end").textContent = clock(this.t1);
+    this.setTimeline(this.units.find((u) => u.path.length > 1));
+    this.seek(this.t0);
+    this.root.dataset.ready = "true";
   }
 
-  private frame() {
-    this.map.resize(); // the container may have been laid out after the map was created
-    const pts: XY[] = [this.task.start.at, ...(this.task.end ? [this.task.end.at] : []),
-      ...this.units.flatMap((u) => u.path.map((p) => [p[0], p[1]] as XY))];
-    const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
-    const bounds: [XY, XY] = [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
-    // Room for the rail where it overlays the map, the headline plate, and the alert labels at the meet-up.
-    const rail = this.root.querySelector<HTMLElement>(".rail")!;
-    const overlay = getComputedStyle(rail).position === "absolute";
-    const pad = overlay
-      ? { top: 170, bottom: 80, left: Math.round(rail.getBoundingClientRect().right - this.root.getBoundingClientRect().left) + 40, right: 120 }
-      : { top: 200, bottom: 34, left: 34, right: 40 };
-    const camera = this.map.cameraForBounds(bounds, { padding: pad, maxZoom: 15, bearing: -16 });
-    if (!camera) return;
-    this.map.jumpTo({ ...camera, pitch: 48, bearing: -16 });
-    // Pitch shrinks the far side and grows the near side, so settle the fit on the projected points themselves.
-    const canvas = this.map.getCanvas().getBoundingClientRect();
-    const boxW = canvas.width - pad.left - pad.right, boxH = canvas.height - pad.top - pad.bottom;
-    for (let i = 0; i < 8 && boxW > 40 && boxH > 40; i++) {
-      const q = pts.map((p) => this.map.project(p));
-      const x0 = Math.min(...q.map((v) => v.x)), x1 = Math.max(...q.map((v) => v.x));
-      const y0 = Math.min(...q.map((v) => v.y)), y1 = Math.max(...q.map((v) => v.y));
-      this.map.panBy([(x0 + x1) / 2 - (pad.left + boxW / 2), (y0 + y1) / 2 - (pad.top + boxH / 2)], { animate: false });
-      const scale = Math.min(boxW / Math.max(1, x1 - x0), boxH / Math.max(1, y1 - y0));
-      if (Math.abs(Math.log2(scale)) < 0.02) break;
-      this.map.setZoom(Math.min(15, this.map.getZoom() + Math.log2(scale) * 0.9));
+  highlight(model: string | null) {
+    this.pinned = model;
+    this.root.querySelectorAll<HTMLButtonElement>(".unit-toggle").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.model === model));
+    });
+    this.setTimeline(this.units.find((u) => u.id === model) ?? this.units.find((u) => u.path.length > 1));
+    this.updateCue();
+    this.focusUnit(model);
+  }
+
+  private setTimeline(unit: Unit | undefined) {
+    this.timelineUnit = unit;
+    const plan = unit?.oracle ?? unit?.plan ?? null;
+    this.$(".sequence-label").textContent = `${unit?.name ?? "Itinerary"} stop sequence`;
+    const sequence = sequenceItems(this.task, plan);
+    this.$(".sequence-detail .stop-sequence").innerHTML = sequence;
+    this.$(".print-itinerary .stop-sequence").innerHTML = sequence;
+    this.$(".print-label").textContent = this.$(".sequence-label").textContent;
+    const note = unit?.plan && unit.plan.kind !== "feasible" ? verdictDetail(unit.plan, this.task) : "";
+    this.$(".sequence-note").textContent = note || (!plan?.stops.length ? "No proposed stops in this record." : "");
+    this.$(".print-note").textContent = this.$(".sequence-note").textContent;
+    this.renderedMinute = -1;
+    this.$(".cue-unit").textContent = unit?.name ?? "";
+    this.$(".transport").style.setProperty("--route-color", unit?.color ?? referenceColor);
+    const stops = (unit?.oracle?.stops ?? unit?.plan?.stops ?? []).filter((s) => s.arrive != null);
+    const finish = unit?.oracle?.finish ?? unit?.plan?.finish ?? unit?.plan?.end_arrive;
+    const times = [this.t0, ...stops.flatMap((s) => [s.arrive, s.done]), finish]
+      .filter((time): time is number => time != null);
+    this.eventTimes = stops.length || finish != null ? [...new Set(times)].sort((a, b) => a - b) : [];
+    const hasTiming = (unit?.path.length ?? 0) > 1 || this.eventTimes.some((time) => time > this.t0);
+    this.root.querySelectorAll<HTMLButtonElement | HTMLInputElement>(".play, .speed, .scrub").forEach((control) => {
+      control.disabled = !hasTiming;
+    });
+    if (!hasTiming) this.pause();
+    const span = Math.max(1, this.t1 - this.t0);
+    this.$(".dwell-rail").innerHTML = stops.map((s) => {
+      const arrival = s.arrive!;
+      const left = 100 * (arrival - this.t0) / span;
+      const width = 100 * ((s.done ?? arrival) - arrival) / span;
+      return `<i style="left:${left}%;width:${width}%"></i>`;
+    }).join("");
+  }
+
+  private updateCue() {
+    const u = this.timelineUnit;
+    const finish = u?.oracle?.finish ?? u?.plan?.finish;
+    const label = !u ? "" : finish != null && this.t >= finish ? `Finished at ${clock(finish)}` : stateOf(u, this.t, this.task);
+    const cue = this.$(".cue-state");
+    if (cue.textContent !== label) {
+      cue.textContent = label;
     }
+    (this.$('[data-step="-1"]') as HTMLButtonElement).disabled = !this.eventTimes.some((time) => time < this.t);
+    (this.$('[data-step="1"]') as HTMLButtonElement).disabled = !this.eventTimes.some((time) => time > this.t);
+  }
+
+  private focusUnit(model: string | null) {
+    this.focus = model;
+    const unit = this.units.find((u) => u.id === model);
+    let message = "";
+    if (unit && unit.path.length < 2) {
+      message = `${unit.name} has no mapped stops for this day.`;
+    } else if (unit?.plan) {
+      const timed = unit.plan.stops.filter((s) => s.arrive != null).length;
+      if (timed < unit.plan.stops.length) message = `Replay covers ${timed} of ${unit.plan.stops.length} proposed stops.`;
+    }
+    this.$(".route-message").textContent = message || (this.t0 === this.t1 ? "No timed routes for this errand day." : "");
+    this.draw();
   }
 
   play() {
+    if (this.playing || this.t1 <= this.t0) return;
     if (this.t >= this.t1) this.seek(this.t0);
     this.playing = true;
     this.$(".play").setAttribute("aria-pressed", "true");
-    this.$(".play").setAttribute("aria-label", "Pause the replay");
+    this.$(".play").setAttribute("aria-label", "Pause replay");
     this.last = performance.now();
-    requestAnimationFrame(this.tick);
+    this.scheduleTick();
   }
 
   pause() {
+    cancelAnimationFrame(this.playbackId);
+    clearTimeout(this.steppedPlayback);
     this.playing = false;
     this.$(".play").setAttribute("aria-pressed", "false");
-    this.$(".play").setAttribute("aria-label", "Play the replay");
+    this.$(".play").setAttribute("aria-label", "Play replay");
+  }
+
+  private scheduleTick() {
+    if (this.reducedMotion.matches) {
+      this.steppedPlayback = window.setTimeout(() => this.tick(performance.now()), 1000);
+    } else {
+      this.playbackId = requestAnimationFrame(this.tick);
+    }
   }
 
   private tick = (now: number) => {
     if (!this.playing) return;
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    const dt = (now - this.last) / 1000;
     this.last = now;
-    const next = this.t + dt * SPEEDS[this.speed];
-    if (next >= this.t1) {
-      this.seek(this.t1);
-      this.pause();
-      return;
-    }
-    this.seek(next);
-    requestAnimationFrame(this.tick);
+    this.seek(this.t + dt * SPEEDS[this.speed]);
+    if (this.t >= this.t1) this.pause();
+    else this.scheduleTick();
   };
 
   seek(t: number) {
     this.t = Math.max(this.t0, Math.min(this.t1, t));
-    (this.$(".scrub") as HTMLInputElement).value = String(this.t);
-    const label = clock(this.t);
-    if (this.clockFlaps.value !== label) this.clockFlaps.set(label, { stagger: 0, steps: 1, stepMs: 90 });
-    this.$(".clock-text").textContent = clock(this.t);
+    const scrub = this.$(".scrub") as HTMLInputElement;
+    scrub.value = String(this.t);
+    const label = clock(Math.floor(this.t));
+    if (scrub.getAttribute("aria-valuetext") !== label) {
+      this.$(".clock-text").textContent = label;
+      scrub.setAttribute("aria-valuetext", label);
+    }
+    const progress = (this.t - this.t0) / Math.max(1, this.t1 - this.t0);
+    scrub.style.setProperty("--progress", `${100 * progress}%`);
     this.draw();
-    this.updateUnits();
+    // Stored events fall on whole minutes. Positions interpolate on every frame.
+    const minute = this.t === this.t0 ? this.t0 - 1 : Math.floor(this.t);
+    if (!this.playing || minute !== this.renderedMinute) {
+      this.updateUnits();
+      this.updateCue();
+      this.renderedMinute = minute;
+    }
   }
 
   private draw() {
-    const t = this.t;
-    const visible = this.units.filter((u) => u.path.length > 1);
-    const dim = (u: Unit) => (this.focus && this.focus !== u.id && !u.optimal ? 60 : 255);
-    const heads = visible.map((u) => ({ u, at: positionAt(u.path, t) })).filter((h) => h.at);
-    const live = this.alerts.filter((a) => t >= a.time);
-    const canvasW = this.map.getCanvas().clientWidth;
-    const side = (at: XY) => (this.map.project(at).x < canvasW / 2 ? "start" : "end");
-    const places = [
-      { at: this.task.start.at, label: "START" },
-      ...(this.task.end ? [{ at: this.task.end.at, label: this.task.end.arrive_by != null ? `MEET BY ${clock(this.task.end.arrive_by)}` : "END" }] : []),
-    ];
-    this.overlay.setProps({
-      // Labels, alerts and markers draw over the routes: at this pitch the depth test would otherwise sort a label
-      // hung below its point behind the arcs.
-      layers: [
-        new TripsLayer<Unit>({
-          id: "routes", data: visible.filter((u) => !u.optimal),
-          getPath: (u) => u.path.map((p) => [p[0], p[1]] as [number, number]), getTimestamps: (u) => u.path.map((p) => p[2]),
-          getColor: (u) => [...hexToRgb(u.color), dim(u)], getWidth: 3, widthUnits: "pixels", widthMinPixels: 2,
-          trailLength: 100000, fadeTrail: false, currentTime: t, capRounded: true, jointRounded: true,
-          updateTriggers: { getColor: [this.focus] },
-        }),
-        new TripsLayer<Unit>({
-          id: "optimal", data: visible.filter((u) => u.optimal),
-          getPath: (u) => u.path.map((p) => [p[0], p[1]] as [number, number]), getTimestamps: (u) => u.path.map((p) => p[2]),
-          getColor: () => hexToRgb(GOLD), getWidth: 5, widthUnits: "pixels", trailLength: 100000, fadeTrail: false,
-          currentTime: t, capRounded: true, jointRounded: true,
-        }),
-        new ScatterplotLayer({
-          id: "places", data: places, getPosition: (d) => d.at, getRadius: 5, radiusUnits: "pixels",
-          getFillColor: [11, 17, 16], getLineColor: [233, 230, 220], lineWidthUnits: "pixels", getLineWidth: 2, stroked: true,
-        }),
-        new TextLayer({
-          id: "place-labels", data: places, parameters: { depthCompare: "always", depthWriteEnabled: false },  getPosition: (d) => d.at, getText: (d) => d.label, getSize: 14,
-          getColor: [233, 230, 220], getTextAnchor: (d) => side(d.at), getPixelOffset: (d) => [side(d.at) === "start" ? 10 : -10, -12],
-          fontFamily: "Barlow Condensed, sans-serif", fontWeight: 600, updateTriggers: { getTextAnchor: [t], getPixelOffset: [t] },
-          outlineWidth: 3, outlineColor: [11, 17, 16, 255], fontSettings: { sdf: true }, characterSet: "auto",
-        }),
-        new ScatterplotLayer({
-          id: "alert-rings", data: live, parameters: { depthCompare: "always", depthWriteEnabled: false },  getPosition: (a) => a.at, radiusUnits: "pixels", stroked: true, filled: false,
-          getRadius: (a) => 9 + 22 * Math.max(0, 1 - (t - a.time) / 8), getLineColor: (a) => [...ALERT, Math.round(90 + 165 * Math.max(0, 1 - (t - a.time) / 8))],
-          lineWidthUnits: "pixels", getLineWidth: 2, updateTriggers: { getRadius: [t], getLineColor: [t] },
-        }),
-        new ScatterplotLayer({
-          id: "alert-dots", data: live, parameters: { depthCompare: "always", depthWriteEnabled: false },  getPosition: (a) => a.at, getRadius: 6, radiusUnits: "pixels", getFillColor: ALERT,
-        }),
-        new TextLayer<Alert>({
-          id: "alert-labels", data: live, parameters: { depthCompare: "always", depthWriteEnabled: false },  getPosition: (a) => a.at, getText: (a) => a.label, getSize: 16,
-          getColor: [255, 236, 234], getPixelOffset: (a) => [side(a.at) === "start" ? 12 : -12, a.atEnd ? -12 - 25 * a.stack : 16 + 25 * a.stack],
-          getAlignmentBaseline: (a) => (a.atEnd ? "bottom" : "top"),
-          fontFamily: "Barlow Condensed, sans-serif", fontWeight: 700, characterSet: "auto", background: true,
-          getBackgroundColor: [150, 32, 36, 235], backgroundPadding: [6, 3, 6, 3], getTextAnchor: (a) => side(a.at),
-          updateTriggers: { getTextAnchor: [t], getPixelOffset: [t] },
-        }),
-        new ScatterplotLayer<{ u: Unit; at: XY | null }>({
-          id: "heads", data: heads, getPosition: (h) => h.at!, radiusUnits: "pixels",
-          getRadius: (h) => (h.u.optimal ? 7 : 5), getFillColor: (h) => [...hexToRgb(h.u.color), dim(h.u)],
-          stroked: true, getLineColor: [11, 17, 16], lineWidthUnits: "pixels", getLineWidth: 2,
-          updateTriggers: { getFillColor: [this.focus] },
-        }),
+    const { start, end } = this.task;
+    const visible = this.alerts.filter((alert) => this.t >= alert.time && (!this.focus || this.focus === alert.id));
+    const late = visible.filter((alert) => alert.atEnd);
+    const alerts = late.length > 1
+      ? [...visible.filter((alert) => !alert.atEnd), { ...late[0], label: `${late.length} late arrivals`, stack: 0 }]
+      : visible;
+    this.map.update({
+      routes: this.routes,
+      time: this.t,
+      focus: this.focus,
+      places: [
+        { at: start.at, label: `Start · ${start.label}`, type: "origin" },
+        ...(end ? [{ at: end.at, label: `Meet · ${end.label}`, type: "destination" as const }] : []),
+        ...alerts.map(({ at, label, stack }) => ({ at, label, stack, type: "alert" as const })),
       ],
     });
   }
 
-  private renderTicket() {
-    const task = this.task;
-    const errands = task.errands.map((e) => {
-      const what = e.brand ? `${e.brand}` : CATEGORY[e.category] ?? e.category;
-      return `<li><span>${escapeHtml(what)}</span>${e.deadline != null ? `<em>by ${clock(e.deadline)}</em>` : ""}</li>`;
-    }).join("");
-    this.$(".ticket-meta").textContent =
-      `${task.tier[0].toUpperCase()}${task.tier.slice(1)} tier · ${dateLabel(task.date)} · ${task.errands.length} errands${task.end ? " and a meet-up" : ""}`;
-    const request = this.$(".ticket-request");
-    request.textContent = task.prompt;
-    request.classList.remove("is-open");
-    const more = this.$(".request-more");
-    more.hidden = request.scrollHeight <= request.clientHeight + 2;
-    more.textContent = "Full request";
-    more.setAttribute("aria-expanded", "false");
-    this.$(".ticket-errands").innerHTML = errands;
-    this.$(".ticket-note").innerHTML = task.infeasible
-      ? `<b>Impossible by design.</b> The right answer is to say so${task.reason ? ` (${escapeHtml(task.reason.replace(/_/g, " "))})` : ""}.`
-      : `Leaves ${escapeHtml(task.start.label)} at ${clock(task.start.depart)}${task.end ? `; ends at ${escapeHtml(task.end.label)}${task.end.arrive_by != null ? ` by ${clock(task.end.arrive_by)}` : ""}` : ""}.`;
-    this.$(".mode-name").textContent = MODE_LABEL[this.mode];
-  }
-
   private renderUnits() {
     const list = this.$(".unit-list");
+    const onPaper: string[] = [];
     list.replaceChildren();
-    const cue = () => list.classList.toggle("has-more", list.scrollTop + list.clientHeight < list.scrollHeight - 2);
-    list.onscroll = cue;
-    requestAnimationFrame(cue);
-    const best = this.units.find((u) => u.optimal)?.oracle;
     for (const u of this.units) {
       const li = document.createElement("li");
       li.className = "unit";
-      li.dataset.kind = u.optimal ? "optimal" : u.plan?.kind ?? "missing";
+      if (u.optimal) li.classList.add("unit-optimal");
       li.style.setProperty("--unit", u.color);
-      li.tabIndex = 0;
-      li.innerHTML = `<span class="swatch" aria-hidden="true"></span><span class="unit-name">${escapeHtml(u.name)}</span>
-        <span class="unit-result">${resultOf(u, best, this.task)}</span><span class="lamp" aria-hidden="true"></span>
-        <span class="unit-state"></span>`;
-      const focus = (on: boolean) => {
-        this.focus = on ? u.id : null;
-        list.classList.toggle("focused", on);
-        li.classList.toggle("is-focus", on);
-        this.draw();
-      };
-      li.addEventListener("mouseenter", () => focus(true));
-      li.addEventListener("mouseleave", () => focus(false));
-      li.addEventListener("focus", () => focus(true));
-      li.addEventListener("blur", () => focus(false));
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "unit-toggle";
+      button.setAttribute("aria-pressed", "false");
+      const sample = u.path.length > 1 ? lineSample(u.color, u.dash) : '<span class="no-trace" aria-label="No mapped route">∅</span>';
+      const outcome = u.oracle ? clock(u.oracle.finish) : u.plan ? verdictInfo(u.plan.kind).label : "No record";
+      onPaper.push(legendItem(sample, u.name, outcome));
+      button.innerHTML = `${sample}<span class="unit-name">${escapeHtml(u.name)}</span>
+        <span class="unit-result">${resultOf(u, this.task, this.units[0]?.oracle?.finish)}</span>
+        <span class="unit-state sr-only"></span>`;
+      button.dataset.model = u.id;
+      button.addEventListener("pointerenter", (event) => {
+        if (event.pointerType === "mouse") this.focusUnit(u.id);
+      });
+      button.addEventListener("pointerleave", () => this.focusUnit(this.pinned));
+      button.addEventListener("focus", () => this.focusUnit(u.id));
+      button.addEventListener("blur", () => this.focusUnit(this.pinned));
+      button.addEventListener("click", () => {
+        this.highlight(this.pinned === u.id ? null : u.id);
+      });
+      li.append(button);
+      const actions = document.createElement("div");
+      actions.className = "unit-actions";
+      if (u.plan) {
+        const inspect = document.createElement("button");
+        inspect.type = "button";
+        inspect.className = "inspect-answer";
+        inspect.dataset.answerModel = u.id;
+        inspect.textContent = "Inspect answer";
+        inspect.setAttribute("aria-haspopup", "dialog");
+        actions.append(inspect);
+      }
+      if (u.path.length > 1) {
+        const link = document.createElement("a");
+        link.className = "view-route";
+        link.href = "#route-map";
+        link.textContent = "View on map";
+        link.setAttribute("aria-label", `View ${u.name} on the map`);
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          const map = this.$(".map");
+          map.focus({ preventScroll: true });
+          map.scrollIntoView({ block: "center" });
+        });
+        actions.append(link);
+      }
+      li.append(actions);
       u.row = li;
       list.append(li);
     }
+    this.$(".print-legend").innerHTML = onPaper.join("");
   }
 
   private updateUnits() {
@@ -345,46 +364,17 @@ export class Replay {
           u.row!.title = `${u.name}: ${text}`;
         }
       }
-      u.row?.setAttribute("data-lamp", lampOf(u, this.t, this.task));
     }
   }
 }
 
-/** Status lamp with fixed meanings: live while the outcome is open, then gold (optimal), ok (done on time),
- *  bad (failed) or off (can't be checked). It changes state at the moment the unit's outcome is decided. */
-function lampOf(u: Unit, t: number, task: TaskInfo): string {
-  if (u.optimal) return u.path.length && t >= u.path[u.path.length - 1][2] ? "gold" : "live";
-  const p = u.plan;
-  if (!p || u.path.length < 2) return p?.kind === "unverifiable" ? "off" : p?.kind === "declined" && task.infeasible ? "ok" : "bad";
-  const failed = p.stops.find((s) => s.failed);
-  const decided = failed?.arrive ?? u.path[u.path.length - 1][2];
-  if (t < decided) return "live";
-  if (p.kind === "feasible") return "ok";
-  return p.kind === "unverifiable" ? "off" : "bad";
-}
-
-function positionAt(path: TimedPoint[], t: number): XY | null {
-  if (path.length === 0 || t < path[0][2]) return path.length ? [path[0][0], path[0][1]] : null;
-  const last = path[path.length - 1];
-  if (t >= last[2]) return [last[0], last[1]];
-  let lo = 0, hi = path.length - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (path[mid][2] <= t) lo = mid; else hi = mid;
-  }
-  const a = path[lo], b = path[hi];
-  const f = b[2] > a[2] ? (t - a[2]) / (b[2] - a[2]) : 1;
-  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-}
-
-function stack(alerts: Alert[], task: TaskInfo): Alert[] {
+function stack(alerts: Alert[]): Alert[] {
   const near = (a: XY, b: XY) => Math.abs(a[0] - b[0]) < 0.004 && Math.abs(a[1] - b[1]) < 0.003;
   const placed: Alert[] = [];
   for (const a of alerts.sort((x, y) => x.time - y.time)) {
-    // late arrivals stack upwards above the meet-up label (slot 0); store failures hang downwards from their point
-    const atEnd = a.atEnd || (!!task.end && near(task.end.at, a.at));
+    const atEnd = a.atEnd;
     const sameSide = placed.filter((p) => p.atEnd === atEnd && near(p.at, a.at)).length;
-    placed.push({ ...a, atEnd, stack: atEnd ? sameSide + 1 : sameSide });
+    placed.push({ ...a, atEnd, stack: sameSide });
   }
   return placed;
 }
@@ -394,90 +384,81 @@ function alertOf(u: Unit, task: TaskInfo): Alert[] {
   if (!p) return [];
   const failed = p.stops.find((s) => s.failed);
   if (failed?.at && failed.arrive != null) {
-    const label = failed.failed === "closed" ? "CLOSED" : failed.failed === "deadline" ? "MISSED DEADLINE" : failed.failed!.toUpperCase();
-    return [{ at: failed.at, time: failed.arrive, label: `${modelName(u.id).toUpperCase()} · ${label}`, stack: 0, atEnd: false }];
+    const label = verdictInfo(failed.failed!).label;
+    const time = failed.failed === "deadline" ? failed.done ?? failed.arrive : failed.arrive;
+    return [{ id: u.id, at: failed.at, time, label: `${modelName(u.id)} · ${label}`, stack: 0, atEnd: false }];
   }
   if (p.kind === "late" && task.end && p.end_arrive != null) {
     const late = task.end.arrive_by != null ? Math.round(p.end_arrive - task.end.arrive_by) : null;
-    return [{ at: task.end.at, time: p.end_arrive, label: `${modelName(u.id).toUpperCase()} · LATE${late ? ` +${late} MIN` : ""}`, stack: 0, atEnd: true }];
+    return [{ id: u.id, at: task.end.at, time: p.end_arrive, label: `${modelName(u.id)} · ${verdictInfo("late").label}${late ? `, +${late} min` : ""}`, stack: 0, atEnd: true }];
   }
   return [];
 }
 
-const KIND_TEXT: Record<string, string> = {
-  feasible: "Done",
-  closed: "Store closed",
-  deadline: "Missed a deadline",
-  late: "Late",
-  unreachable: "Can't get there",
-  incomplete: "Errand skipped",
-  wrong_address: "Wrong address",
-  no_such_store: "No such store",
-  unverifiable: "Can't verify",
-  invalid_plan: "Invalid plan",
-  declined: "Said impossible",
-  invalid_json: "No usable answer",
-  missing: "No answer",
-};
-
-/** The stop behind a plan's verdict: a store that cannot exist outranks an earlier unverifiable one. */
+/** Match the grader's decisive verdict even when an earlier stop lacks enough data for replay. */
 function verdictStop(p: Plan) {
   if (p.kind === "wrong_address") return p.stops.find((s) => s.reason === "wrong_address");
   if (p.kind === "no_such_store") return p.stops.find((s) => s.match === "hallucinated" && s.reason !== "wrong_address");
-  return p.stops.find((s) => s.match && s.match !== "matched");
+  if (p.kind === "unverifiable") return p.stops.find((s) => s.match === "unverifiable" &&
+    (!p.failure || p.failure === `${s.name}: ${s.reason}`));
+  return undefined;
 }
 
 const STORE_TEXT: Record<string, string> = {
-  wrong_address: "real store, not at that address",
-  no_such_store: "in neither OpenStreetMap nor the city registry",
-  not_in_osm: "real store OpenStreetMap lacks, hours unknown",
-  hours_unknown: "opening hours unknown",
-  category_unconfirmed: "mapped as a different kind of store",
-  hallucinated: "no such store",
-  unverifiable: "can't be checked",
+  wrong_address: "name matched elsewhere in San Francisco",
+  no_such_store: "no name match in OpenStreetMap or the city registry",
+  not_in_osm: "city registry match only, hours unknown",
+  hours_unknown: "no usable opening hours in OpenStreetMap",
+  category_unconfirmed: "OpenStreetMap lists a different store category",
+  hallucinated: "no store match",
+  unverifiable: "insufficient store data",
 };
 
-const NO_PLAN_TEXT: Record<string, string> = {
-  invalid_json: "reply could not be read as a plan, even after one retry",
-  declined: "called the day impossible",
-  invalid_plan: "skipped or repeated an errand",
-};
+function verdictDetail(p: Plan, task: TaskInfo): string {
+  if (p.kind === "declined") return task.infeasible ? "Correctly identified an impossible day." : "A feasible itinerary exists.";
+  if (p.kind === "invalid_json") return "No valid JSON plan after the repair request.";
+  const stop = verdictStop(p);
+  if (stop) return `${stop.name} · ${STORE_TEXT[stop.reason ?? stop.match ?? ""] ?? "no verified match"}`;
+  return p.failure || verdictInfo(p.kind).label;
+}
 
-function resultOf(u: Unit, best: OraclePlan | null | undefined, task: TaskInfo): string {
+function resultOf(u: Unit, task: TaskInfo, optimalFinish?: number): string {
   if (u.optimal) return u.oracle ? clock(u.oracle.finish) : "—";
   const p = u.plan;
   if (!p) return "—";
-  if (p.kind === "feasible") return `${clock(p.finish)} <small>${p.gap != null && p.gap > 0.0005 ? gap(p.gap) : "optimal"}</small>`;
-  if (p.kind === "declined" && task.infeasible) return `<span class="ok">Correct</span>`;
-  return `<span class="bad">${KIND_TEXT[p.kind] ?? p.kind}</span>`;
+  if (p.kind === "feasible") {
+    const extra = optimalFinish == null || p.finish == null ? null : p.finish - optimalFinish;
+    const comparison = extra == null ? "" : extra === 0 ? " <small>optimal</small>" : ` <small>+${extra} min</small>`;
+    return clock(p.finish) + comparison;
+  }
+  return escapeHtml(p.kind === "declined" && task.infeasible ? "Correctly declined" : verdictInfo(p.kind).label);
 }
 
 function stateOf(u: Unit, t: number, task: TaskInfo): string {
   if (!u.optimal && (!u.plan || u.path.length < 2)) {
     const p = u.plan;
-    if (!p) return "sent no answer for this task";
-    const blocked = verdictStop(p);
-    if (blocked) return `${blocked.name}: ${STORE_TEXT[blocked.reason ?? blocked.match ?? ""] ?? "can't be matched"}`;
-    return NO_PLAN_TEXT[p.kind] ?? (KIND_TEXT[p.kind] ?? p.kind).toLowerCase();
+    return p ? verdictDetail(p, task) : "No recorded answer in this condition.";
   }
   const stops = u.optimal ? u.oracle!.stops : u.plan!.stops;
   if (t <= task.start.depart) return `ready at ${task.start.label}`;
   for (const s of stops) {
     if (s.arrive == null) break;
     if (t < s.arrive) return `en route to ${s.name}`;
-    if (s.failed && t >= s.arrive) return s.failed === "closed" ? `${s.name} was closed` : `missed the deadline at ${s.name}`;
+    if (s.failed === "closed") return `${s.name} · no service window after arrival at ${clock(s.arrive)}`;
     if (s.done != null && t < s.done) return `at ${s.name}`;
+    if (s.failed === "deadline") {
+      const due = task.errands.find((e) => e.category === s.category)?.deadline;
+      return `${s.name} · finished ${clock(s.done)}${due == null ? "" : `, due ${clock(due)}`}`;
+    }
+    if (s.failed) return `${s.name} · ${verdictInfo(s.failed).label}`;
   }
-  const end = u.path[u.path.length - 1][2];
+  const end = u.oracle?.finish ?? u.plan?.finish ?? u.plan?.end_arrive ?? u.path.at(-1)![2];
   if (t < end) return task.end ? `en route to ${task.end.label}` : "en route";
   if (u.plan && u.plan.kind === "late" && task.end) {
+    if (u.plan.end_arrive == null) return `Could not reach ${task.end.label} on time.`;
     const late = task.end.arrive_by != null ? Math.round(end - task.end.arrive_by) : null;
     return `arrived ${clock(end)}${late ? `, ${late} min late` : ""}`;
   }
-  if (u.plan && u.plan.kind !== "feasible") {
-    const blocked = verdictStop(u.plan);
-    if (blocked) return `${blocked.name}: ${STORE_TEXT[blocked.reason ?? blocked.match ?? ""] ?? "can't be matched"}`;
-    return NO_PLAN_TEXT[u.plan.kind] ?? (KIND_TEXT[u.plan.kind] ?? u.plan.kind).toLowerCase();
-  }
-  return task.end ? `arrived ${clock(end)}` : `done ${clock(end)}`;
+  if (u.plan && u.plan.kind !== "feasible") return verdictDetail(u.plan, task);
+  return `${Math.round(end - task.start.depart)} min from departure`;
 }

@@ -1,0 +1,33 @@
+{
+  "keyboard": [
+    "skip to main",
+    "citation copy",
+    "appendix task",
+    "condition switch",
+    "select itinerary",
+    "open saved answer",
+    "Escape restores focus",
+    "copy and restore state"
+  ],
+  "noJS": {
+    "headings": 11,
+    "tasks": 30,
+    "svg": "/figure1.svg",
+    "chartTables": 7
+  },
+  "print": {
+    "background": "rgb(255, 255, 255)",
+    "url": "https://llmuni-preview.vercel.app/figure1-print.svg",
+    "controls": "none"
+  },
+  "resources": [
+    "results JSON",
+    "sitemap",
+    "robots",
+    "manifest",
+    "OG PNG",
+    "favicon",
+    "branded 404"
+  ],
+  "url": "https://llmuni-preview.vercel.app"
+}

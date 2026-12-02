@@ -1,164 +1,101 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>LLMuni · Can LLMs ride Muni?</title>
-    <meta name="description" content="A benchmark where language models plan real San Francisco errand days on Muni, BART and foot. Every plan is replayed on the real timetable against a provably optimal plan." />
-    <meta name="theme-color" content="#0b1110" />
-    <meta property="og:title" content="LLMuni · Can LLMs ride Muni?" />
-    <meta property="og:description" content="Language models plan real San Francisco errand days. Every plan is replayed on the Muni and BART timetable against the provably optimal plan." />
-    <meta property="og:type" content="website" />
-    <meta property="og:image" content="/og.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Seven AI models' routes across San Francisco on one errand day, with an arrivals board comparing them to the optimal plan" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  </head>
-  <body>
-    <a class="skip" href="#standings">Skip to the standings</a>
-    <header class="strip">
-      <a class="plate" href="#replay" aria-label="LLMuni, back to the replay"></a>
-      <h1 class="question">Can LLMs ride Muni?</h1>
-      <p class="stamp"></p>
-      <nav class="nav" aria-label="Sections">
-        <a href="#replay">Replay</a>
-        <a href="#standings">Standings</a>
-        <a href="#failures">Failures</a>
-        <a href="#method">Method</a>
-        <a href="https://github.com/almajna/LLMuni" rel="noopener">Code</a>
-      </nav>
+<html lang="en" data-source-base="@@BLOB@@">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Can LLMs ride Muni? · LLMuni</title>
+  @@METADATA@@
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/src/styles.css">
+  <link rel="stylesheet" href="/src/replay.css">
+  <link rel="stylesheet" href="/src/results.css">
+  <link rel="stylesheet" href="/src/print.css">
+</head>
+<body>
+<a class="skip" href="#paper">Skip to paper</a>
+<header class="paper-header"><div class="header-inner wrap">
+  <a class="wordmark" href="#paper" aria-label="LLMuni, paper title">LLMuni</a>
+  <div class="header-tools">
+    <div class="mode-switch" role="group" aria-label="Benchmark condition" hidden>
+      <button type="button" data-mode="open_book" aria-pressed="true">Open book</button>
+      <button type="button" data-mode="closed_book" aria-pressed="false">Closed book</button>
+    </div>
+    <button type="button" class="share-link" hidden>Share</button>
+  </div>
+</div></header>
+<div class="paper-layout">
+  <aside class="paper-toc" aria-label="Paper navigation">
+    <div class="desktop-toc"><p class="toc-heading">On this page</p>@@TOC@@</div>
+    <details class="mobile-toc"><summary>On this page</summary>@@TOC@@</details>
+  </aside>
+  <main id="paper" class="paper-main" tabindex="-1">
+    <header class="paper-title">
+      <h1>Can LLMs ride Muni?</h1>
+      <p class="subtitle">A timetable-grounded benchmark of LLM itinerary planning in San Francisco</p>
+      <p class="byline">@@AUTHOR@@ @@AFFILIATION@@</p>
+      <div class="paper-meta"><span>Benchmark release <time datetime="@@DATE@@">@@DATE@@</time></span><span>@@VERSION@@</span></div>
+      <p class="paper-meta">Snapshots: @@SHORT_SNAPSHOTS@@. <a href="#snapshots">Service windows</a></p>
+      <div class="title-actions"><a href="@@TREE@@">Code</a><a href="/data/results.json" download="llmuni-results.json">Data (JSON)</a><a href="#citation">Cite</a></div>
     </header>
-
-    <main>
-      <section id="replay" class="wall" aria-label="Route replay">
-        <div class="map" role="img" aria-label="3D map of San Francisco replaying each model's route for the selected errand day"></div>
-
-        <div class="mount" aria-live="polite">
-          <p class="sr-only headline-text"></p>
-          <div class="message" aria-hidden="true"></div>
-          <div class="message-rows" aria-hidden="true"></div>
-          <p class="message-note"></p>
-        </div>
-
-        <p class="wall-note" aria-hidden="true">Arcs join each plan's stops in visiting order, not the streets taken; every clock is the timetable replay.</p>
-
-        <aside class="rail" aria-label="Replay controls and units">
-          <p class="lede">Seven frontier models planned this San Francisco errand day. Every plan is replayed on the real Muni and BART timetable; <span class="gold">gold</span> is the provably optimal plan.</p>
-
-          <div class="ticket">
-            <div class="ticket-head">
-              <span class="label">Request</span>
-              <label class="task-pick"><span class="sr-only">Errand day</span><select class="task-select"></select></label>
-            </div>
-            <p class="ticket-meta"></p>
-            <p class="ticket-request" id="ticket-request"></p>
-            <button type="button" class="request-more" aria-controls="ticket-request" aria-expanded="false" hidden>Full request</button>
-            <ul class="ticket-errands" aria-label="Errands"></ul>
-            <p class="ticket-note"></p>
-          </div>
-
-          <div class="units">
-            <div class="units-head">
-              <span class="label">Units · <span class="mode-name">Open book</span></span>
-              <div class="switch mode-switch" role="group" aria-label="Mode">
-                <button type="button" data-mode="open_book" aria-pressed="true">Open book</button>
-                <button type="button" data-mode="closed_book" aria-pressed="false">Closed book</button>
-              </div>
-            </div>
-            <ol class="unit-list"></ol>
-          </div>
-
-          <div class="transport">
-            <button type="button" class="play" aria-pressed="false" aria-label="Play the replay">
-              <svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" /></svg>
-              <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" /></svg>
-            </button>
-            <input class="scrub" type="range" aria-label="Replay time" />
-            <span class="clock-flaps" aria-hidden="true"></span>
-            <span class="sr-only clock-text" aria-live="off"></span>
-            <button type="button" class="speed" aria-label="Replay speed 1×">1×</button>
-          </div>
-          <p class="map-note">Arcs join each plan's stops in visiting order, not the streets taken; every clock is the timetable replay.</p>
-        </aside>
-      </section>
-
-      <section id="standings" class="standings" aria-labelledby="standings-title">
-        <div class="section-head">
-          <div>
-            <h2 id="standings-title">Standings</h2>
-            <p class="board-caption"></p>
-          </div>
-          <div class="controls">
-            <div class="switch mode-switch" role="group" aria-label="Mode">
-              <button type="button" data-mode="open_book" aria-pressed="true">Open book</button>
-              <button type="button" data-mode="closed_book" aria-pressed="false">Closed book</button>
-              <button type="button" class="not-run" disabled title="Planned for v2; not run in this release">Travel tool · v2</button>
-            </div>
-            <div class="switch tier-switch" role="group" aria-label="Difficulty">
-              <button type="button" data-tier="all" aria-pressed="true">All</button>
-              <button type="button" data-tier="easy" aria-pressed="false">Easy</button>
-              <button type="button" data-tier="medium" aria-pressed="false">Medium</button>
-              <button type="button" data-tier="hard" aria-pressed="false">Hard</button>
-            </div>
-          </div>
-        </div>
-        <p class="mode-help"></p>
-        <div class="board-frame">
-          <table class="board"><caption class="sr-only">Standings: one row per model for the selected mode and difficulty</caption></table>
-        </div>
-        <p class="board-hint">Swipe the board sideways for every column.</p>
-        <dl class="legend">
-          <div><dt>Feasible</dt><dd>The plan replays on the real timetable with every store open, every deadline met, and the meet-up reached on time. Share of the feasible tasks.</dd></div>
-          <div><dt>Vs optimal</dt><dd>Median extra time over the provably optimal plan, among feasible plans: (model finish − optimal finish) ÷ (optimal finish − start).</dd></div>
-          <div><dt>Impossible</dt><dd>Plans that break: a closed store, a missed deadline, a late arrival, a wrong address or a store that doesn't exist.</dd></div>
-          <div><dt>No such store · Wrong address</dt><dd>Plans naming a store found in neither OpenStreetMap nor the city's business registry; plans sending you to a real store's wrong address.</dd></div>
-          <div><dt>Spots impossible</dt><dd>On tasks that are impossible by design, how often the model said so.</dd></div>
-          <div><dt>$ / task</dt><dd>What one answer cost through OpenRouter, reasoning included.</dd></div>
-        </dl>
-      </section>
-
-      <section id="failures" class="failures" aria-labelledby="failures-title">
-        <div class="section-head">
-          <div>
-            <h2 id="failures-title">How plans fail</h2>
-            <p class="fail-caption"></p>
-          </div>
-        </div>
-        <div class="fail-figure" role="list"></div>
-        <ul class="fail-legend"></ul>
-      </section>
-
-      <section id="method" class="method" aria-labelledby="method-title">
-        <h2 id="method-title">Method</h2>
-        <ol class="steps">
-          <li><h3>Real city, real week</h3><p>Muni and BART timetables (GTFS) for a fixed week, and San Francisco's stores from OpenStreetMap with parseable opening hours.</p></li>
-          <li><h3>Door to door</h3><p>R5 routes every trip on foot, bus, rail and BART, on a five-minute departure grid, so every plan and the optimum share one clock.</p></li>
-          <li><h3>Errand days</h3><p>Three hundred seeded tasks in three tiers: stores to visit, closing times, deadlines and a meet-up. One in ten is impossible by design.</p></li>
-          <li><h3>Provable optimum</h3><p>An exact search over errands done and places reached finds the fastest plan; brute force and an integer program agree with it.</p></li>
-          <li><h3>Replay</h3><p>Each answer is matched to real stores and replayed on the timetable. Stores missing from OpenStreetMap are checked against the city's business registry.</p></li>
-        </ol>
-        <div class="method-foot">
-          <div class="facts"><h3>This run</h3><dl class="run-facts"></dl></div>
-          <div class="limits">
-            <h3>Limits</h3>
-            <ul>
-              <li>Scheduled timetables, not real-time: no delays are modelled.</li>
-              <li>OpenStreetMap hours can be incomplete or out of date; tasks only use stores with parseable hours.</li>
-              <li>Walking speed (1.3 m/s) and time spent in each store are assumptions.</li>
-              <li>Each model answers each task once, at its default temperature, with medium reasoning effort.</li>
-            </ul>
-            <p><a href="https://github.com/almajna/LLMuni/blob/main/docs/methods.md" rel="noopener">Full method</a></p>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <footer class="foot">
-      <p class="provenance"></p>
-      <p>Independent research. Not affiliated with SFMTA, Muni or BART. Map data © OpenStreetMap contributors, tiles by OpenFreeMap.</p>
-    </footer>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
-</html>
+    <section id="abstract" class="front-section"><h2>Abstract</h2><div class="prose">@@ABSTRACT@@</div></section>
+    <section id="key-results" class="front-section"><h2>Key results</h2>@@KEY_RESULTS@@</section>
+    @@FIGURE1@@
+    <section id="introduction" class="paper-section"><h2><span class="sec-num">1</span>Introduction</h2>
+      <div class="prose"><p>A plausible list of shops can make a poor itinerary. A traveler who reaches the bakery before its deadline may still have too little time to collect the order and catch the next bus. LLMuni asks whether a model can choose branches and order visits so that the entire day works.</p>
+      <p>In <strong>open book</strong>, the prompt supplies candidate stores with identifiers, addresses, coordinates and opening hours. In <strong>closed book</strong>, the model names its own stores and supplies their addresses. Both conditions withhold travel times. <a href="#fig-1">Figure 1</a> lets the reader inspect a proposed itinerary alongside the corresponding optimum.</p></div>
+    </section>
+    <section id="benchmark" class="paper-section"><h2><span class="sec-num">2</span>Benchmark</h2>
+      <div class="prose"><p>Each task specifies a departure point and time, a list of errands, service times and, where applicable, a final meeting. A deadline applies to the completion of an errand. The traveler can wait for a shop to open. The answer must choose one store per errand and put the visits in order.</p>
+      <p>We generated 100 tasks per tier. Easy tasks contain three errands, medium tasks four or five, and hard tasks six or seven. The 15-task pilot sampled five per tier. The final run added one task per tier in each funded round, for 30 of the 300 generated days: 10 easy, 10 medium and 10 hard. The budget check stopped the next round. All models received the same days. <a href="#appendix">Appendix A</a> identifies them.</p></div>
+      <h3>Example errand day</h3><div class="prose"><p>On Thursday, October 8, the traveler leaves 3rd &amp; Evans at 11:15 am. They must buy pastries by 1:15 pm, finish at the bookstore by 2:10 pm and reach 25th Ave &amp; Geary by 2:15 pm. A bike-shop visit takes 20 minutes and the bakery takes five. The choice of branches changes which visits can precede the meeting. <a href="#task=hard-010&amp;mode=open_book">Open this task in Figure 1</a>.</p></div>
+    </section>
+    <section id="method" class="paper-section"><h2><span class="sec-num">3</span>Method</h2>
+      <h3><span class="sec-num">3.1</span>Timetable and travel times</h3>
+      <p>We used the Muni and BART service calendars for October 5–11, 2026 and the OpenStreetMap extract dated @@OSM@@. R5 computes door-to-door travel for departures every five minutes between 07:00 and 22:00. Walking speed is fixed at 1.3 m/s. At each stop, the traveler can walk immediately or wait for a grid departure. Both the solver and the grader use the earliest arrival across these options. See the <a href="#snapshots">feed windows</a> and <a href="@@BLOB@@/docs/methods.md">full routing method</a>.</p>
+      <h3><span class="sec-num">3.2</span>Optimal solver</h3>
+      <p>The dynamic program retains the earliest arrival for each set of completed errands and current store. A later arrival cannot improve a continuation because the traveler may wait. The earliest finish is exact within the discretized travel model and its store set. Open book uses the listed candidates. Closed book uses eligible stores across the city. Exhaustive search checked all 100 generated easy tasks. This validation set differs from the 30 evaluation days across all three tiers.</p>
+      <h3><span class="sec-num">3.3</span>Grading and store matching</h3>
+      <p>We match a stop by identifier, street address, nearby geocoded name or a name-based fallback. We then replay the visits, including waits, service time, closing times and deadlines. For unmatched names we check San Francisco’s business registry. A business at the supplied address with unknown hours remains unverified. A matching name elsewhere can yield a wrong-address verdict.</p>
+      <div class="with-margin"><p>Before adding the registry, we passed 270 optimal itineraries back through the grader using names and addresses without store IDs. </p><p class="paper-note">The counts below measure this earlier matcher. <a href="@@BLOB@@/reports/phase5/grader_check.md">Read the grader check</a>.</p></div>
+      <table class="validation"><caption>Grader validation on 270 optimal itineraries</caption><thead><tr><th scope="col">Grader outcome</th><th scope="col" class="number">Itineraries</th></tr></thead><tbody>@@VALIDATION@@</tbody></table>
+      <h3 id="metrics"><span class="sec-num">3.4</span>Metrics and ranking</h3>
+      <dl class="metric-glossary">
+        <div><dt>Verified</dt><dd>Completed replays divided by tasks the optimal solver found feasible. Every stop and deadline must verify.</dd></div>
+        <div><dt>Gap to optimal</dt><dd>Extra finish time divided by optimal trip duration, summarized by the median among verified completions.</dd></div>
+        <div><dt>Impossible plan</dt><dd>A timetable or service constraint fails, or a proposed store has a wrong address or is absent from both sources. The denominator is feasible tasks.</dd></div>
+        <div><dt>Unverified</dt><dd>The grader lacks sufficient store or hours information. The denominator is feasible tasks.</dd></div>
+        <div><dt>Store not found / wrong address</dt><dd>Proposed plans with at least one stop of the indicated kind, divided by all proposed plans. These flags can overlap.</dd></div>
+        <div><dt>Invalid response</dt><dd>Answers with an invalid response format or invalid plan structure, divided by all answers in the condition and tier.</dd></div>
+        <div><dt>Detects infeasible</dt><dd>Correct declarations of impossibility divided by tasks impossible by design.</dd></div>
+        <div><dt>Cost</dt><dd>OpenRouter spend on the evaluated answers, including reasoning and repair calls. Divide by all attempted tasks for cost per task, or by verified completions for cost per verified completion.</dd></div>
+      </dl>
+      <p class="paper-note">The repository orders by verified rate, then smaller median gap, fewer impossible plans and fewer store-not-found flags. <a href="#table-1">Table 1</a> marks ties in the observed verified rate. Wilson intervals describe sampling uncertainty and do not establish a pairwise ranking.</p>
+      <h3><span class="sec-num">3.5</span>Conditions, prompts and repair</h3>
+      <p>For open book we listed up to six candidates per errand. Each model returned a JSON object with a feasibility decision and either ordered stops or an explanation for declining. The evaluator allowed one format-repair request. Each model had one sampled answer per day and condition. A travel-time tool was specified for a separate experiment and was not used in this run. The saved system prompt, user prompt and final reply are available through <em>Inspect answer</em> in <a href="#fig-1">Figure 1</a>.</p>
+    </section>
+    @@RESULTS@@
+    <section id="analysis" class="paper-section"><h2><span class="sec-num">5</span>Analysis</h2>
+      <h3><span class="sec-num">5.1</span>Completion gap and failure modes</h3><p>@@GAP_ANALYSIS@@ <a href="#fig-2">Figure 2</a> compares verified completions on matched days. <a href="#table-2">Table 2</a> separates verification failures from rejected plans. <a href="#fig-3">Figure 3</a> preserves the day-level outcomes.</p>
+      <h3><span class="sec-num">5.2</span>The address problem</h3><p>The records below show how the grader handled named stops. Each answer excerpt identifies the branch the model proposed. The links open the full record and its replay.</p>@@CASES@@
+      <h3><span class="sec-num">5.3</span>Cost and accuracy</h3><p>@@COST_ANALYSIS@@</p>
+    </section>
+    <section id="limitations" class="paper-section"><h2><span class="sec-num">6</span>Limitations</h2>
+      <div class="prose"><p>The evaluation covers one city, one service week and 30 budget-selected tasks. Each model answered once per task and condition. We did not repeat the sampling or vary the prompt wording. The intervals in Figure 2 do not measure run-to-run variation, prompt sensitivity or generalization to another city.</p>
+      <p>We used scheduled service, a five-minute departure grid, a fixed walking speed and assumed service times. Delays, pedestrian pace and queues can change the outcome of an actual trip. The reference itinerary is optimal for the benchmark’s assumptions.</p>
+      <p>Store records and opening hours can be incomplete or out of date. The registry may list a business under another legal name. The matcher can select the wrong branch. Closed book therefore tests geographic recall and record matching alongside itinerary planning. The store-not-found rate is an upper bound on invented stores.</p>
+      <p>The model slugs identify the endpoints we requested. Providers can change the models behind those endpoints. OpenRouter’s recorded charges include reasoning tokens and retries. Prices and token use can change. The spend reported here describes this run.</p></div>
+    </section>
+    <section id="reproducibility" class="paper-section"><h2><span class="sec-num">7</span>Reproducibility</h2>@@REPRO@@</section>
+    <section id="citation" class="paper-section"><h2><span class="sec-num">8</span>Citation</h2>
+      <p>Cite the versioned benchmark release.</p><pre id="bibtex">@@BIBTEX@@</pre><button type="button" class="copy-cite" hidden>Copy BibTeX</button>
+      @@DOI@@
+      <h3>Acknowledgements and data attributions</h3><p>Transit service data come from SFMTA and BART. Store and street data come from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. The relief view uses <a href="https://openmaptiles.org/">OpenMapTiles</a> via <a href="https://openfreemap.org/">OpenFreeMap</a>, and USGS elevation via <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen terrain tiles</a>.</p>
+    </section>
+    <section id="appendix" class="paper-section"><h2><span class="sec-num">A</span>Task index</h2><p>Choose a task ID to open its route in Figure 1.</p>@@TASKS@@</section>
+  </main>
+</div>
+<footer class="paper-foot"><div class="wrap"><a class="wordmark" href="#paper">LLMuni</a><a href="@@TREE@@">Source at @@SHORT_SHA@@</a></div></footer>
+@@DIALOGS@@
+<script type="module" src="/src/main.ts"></script>
+</body></html>

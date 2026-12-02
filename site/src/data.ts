@@ -115,35 +115,9 @@ export async function loadBundle(): Promise<Bundle> {
   return { meta, results, tasks, plans, failures };
 }
 
-// Model identity: display name and a route color that stays clear of gold (optimal) and red (failure).
-const MODEL_NAMES: Record<string, string> = {
-  "openai/gpt-6-astra": "GPT-6 Astra",
-  "anthropic/claude-fable-5.1": "Claude Fable 5.1",
-  "google/gemini-3.1-pro-preview": "Gemini 3.1 Pro",
-  "x-ai/grok-4.7": "Grok 4.7",
-  "deepseek/deepseek-v4-pro-0813": "DeepSeek V4 Pro",
-  "qwen/qwen3.8-max-prime": "Qwen 3.8 Max",
-  "meta-llama/llama-4-maverick": "Llama 4 Maverick",
-  "baseline:greedy": "Greedy baseline",
-  "baseline:random": "Random baseline",
-  greedy: "Greedy baseline",
-  random: "Random baseline",
-};
-const SERIES = ["#72c3f0", "#e394d6", "#54d1bd", "#a9afff", "#5b8cff", "#9ad36a", "#cdb9a0"];
-
-export function modelName(id: string): string {
-  return MODEL_NAMES[id] ?? id.replace(/^.*\//, "").replace(/-/g, " ");
-}
-
-export function modelColor(id: string, models: string[]): string {
-  const k = models.indexOf(id);
-  return k >= 0 ? SERIES[k % SERIES.length] : "#8a9c95";
-}
-
-export function hexToRgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
+// Model identity is shared by the printed figure and interactive route map.
+export { modelName } from "./models.mjs";
+export { modelColor, modelDash } from "./route-lines.mjs";
 
 export const MODE_LABEL: Record<string, string> = {
   open_book: "Open book",

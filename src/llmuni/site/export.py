@@ -13,6 +13,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from llmuni.config import Config
+from llmuni.eval.run import transcript_path
 from llmuni.oracle.run import load_tasks
 from llmuni.site.routes import cache_path, compute_routes, hop_key, plan_hops, timed_path
 from llmuni.travel import minutes, planning_pois
@@ -39,6 +40,30 @@ def failure_kind(grade: dict) -> str:
     if grade["status"] == "hallucinated":
         return "no_such_store"
     return grade["status"]
+
+
+def export_evidence(cfg: Config, tasks: dict, grades: list[dict], site: Path) -> None:
+    """Keep individual answers off the initial page load. Ship only the evaluated prompt and output."""
+    by_task = defaultdict(list)
+    for grade in grades:
+        if grade["baseline"] or grade["mode"] not in REPLAY_MODES:
+            continue
+        tid = grade["task_id"]
+        path = transcript_path(cfg, grade["model"], grade["mode"], tasks[tid])
+        if not path.is_file():
+            continue
+        record = json.loads(path.read_text(encoding="utf-8"))
+        prompts = {m["role"]: m["content"] for m in record["messages"][:2]}
+        by_task[tid].append({
+            "model": grade["model"], "mode": grade["mode"], "system": prompts.get("system"),
+            "prompt": prompts.get("user"), "answer": record["final_text"],
+            "verdict": failure_kind(grade), "detail": grade["failure"] or grade.get("parse_error"),
+            "repaired": record["repaired"], "source": path.relative_to(cfg.root).as_posix(),
+        })
+    dest = site / "evidence"
+    dest.mkdir(parents=True, exist_ok=True)
+    for tid in tasks:
+        (dest / f"{tid}.json").write_text(json.dumps(by_task[tid], separators=(",", ":")), encoding="utf-8")
 
 
 def export_site_data(cfg: Config, hero_task: str | None = None, routes: bool = False) -> dict:
@@ -112,6 +137,7 @@ def export_site_data(cfg: Config, hero_task: str | None = None, routes: bool = F
     board = json.loads((folder / "leaderboard.json").read_text(encoding="utf-8"))
     site = cfg.root / "site" / "public" / "data"
     site.mkdir(parents=True, exist_ok=True)
+    export_evidence(cfg, tasks, grades, site)
     for name, obj in {"meta": meta, "results": results, "leaderboard": board, "tasks": task_list, "plans": plans,
                       "failures": failures}.items():
         (site / f"{name}.json").write_text(json.dumps(obj, separators=(",", ":")), encoding="utf-8")

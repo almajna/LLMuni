@@ -1,58 +1,55 @@
 # LLMuni
 
-![Seven AI models race one San Francisco errand day on the Muni and BART timetable; the provably optimal plan runs in gold](docs/hero.gif)
+![Can LLMs ride Muni? The LLMuni San Francisco transit experiment](site/public/og.png)
 
-**Can LLMs ride Muni?** LLMuni is a benchmark where language models plan real San Francisco errand days on Muni,
-BART and foot: pick up a book before the bookstore closes, mail a parcel, find a bike shop, then meet a friend
-across town by 2:15. Every plan is matched to real stores, replayed minute by minute on the real timetable with
-real opening hours, and compared against a provably optimal plan from an exact solver.
+LLMuni measures how well language models plan errands in San Francisco. A model might need to mail a parcel,
+visit a bookstore before it closes and meet a friend across town by 2:15. We check the stores and replay
+each itinerary on the Muni and BART schedules. An exact solver gives us the fastest possible plan.
 
 <!-- headline:start -->
-- **Open book:** GPT-6 Astra leads: 96% of its plans work on the timetable, a median +1.8% slower than the provably optimal plan.
-- **Closed book:** 0 of 7 models produced any plan that works when they had to name real stores themselves; the best model's impossible-plan rate was 41%.
-- **v2026.10**, final run: 30 tasks x 7 models x 2 modes, $27.14 of model calls in total.
+- **Open book.** GPT-6 Astra and Grok 4.7 led on verified completions (26/27 feasible days per leading model).
+- **Closed book.** The grader verified 0/189 answers on feasible days. It lacked sufficient evidence to resolve 30/189.
+- **v2026.10** covered 30 tasks in the final run, with 7 models. Model calls cost $27.14.
 <!-- headline:end -->
 
-Video: [`video/out/llmuni_16x9.mp4`](video/out/llmuni_16x9.mp4) · [`video/out/llmuni_4x5.mp4`](video/out/llmuni_4x5.mp4) ·
-Site: `site/` (leaderboard and 3D route replay; `cd site && npm install && npm run dev`)
+Run the paper site with `cd site && npm ci && npm run dev`. Use it to replay an errand day, compare models by difficulty,
+and inspect the saved model answers. Watch the original video in [16:9](video/out/llmuni_16x9.mp4) or [4:5](video/out/llmuni_4x5.mp4).
 
 ## Leaderboard
 
 <!-- leaderboard:start -->
 **Open book (candidate stores listed)**
 
-| # | Model | Feasible | Vs optimal (median) | Impossible plans | No such store | Wrong address | Spots impossible | $ / task |
+| Rank | Model | Verified | Median gap (n) | Impossible plan | Store not found | Wrong address | Detects infeasible | $ / task |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|
-| 1 | GPT-6 Astra | 96% | +1.8% | 4% | 0% | 0% | 100% | $0.069 |
-| 2 | Grok 4.7 | 96% | +7.0% | 0% | 0% | 0% | 100% | $0.083 |
-| 3 | Gemini 3.1 Pro | 93% | +8.3% | 7% | 0% | 0% | 100% | $0.041 |
-| 4 | Claude Fable 5.1 | 85% | +2.2% | 15% | 0% | 0% | 100% | $0.095 |
-| 5 | Qwen 3.8 Max Prime | 78% | +13.2% | 22% | 0% | 0% | 100% | $0.121 |
-|  | Greedy baseline | 70% | +8.5% | 22% | 0% | 0% | 67% | — |
-| 6 | DeepSeek V4 Pro | 59% | +11.3% | 15% | 0% | 0% | 100% | $0.034 |
-| 7 | Llama 4 Maverick | 56% | +26.4% | 44% | 0% | 0% | 0% | $0.001 |
-|  | Random baseline | 37% | +86.0% | 63% | 0% | 0% | 0% | — |
+| 1 | GPT-6 Astra | 26/27 | +1.9% (26) | 1/27 | 0/27 | 0/27 | 3/3 | $0.068 |
+| 1 | Grok 4.7 | 26/27 | +7.0% (26) | 0/27 | 0/26 | 0/26 | 3/3 | $0.083 |
+| 3 | Gemini 3.1 Pro | 25/27 | +8.3% (25) | 2/27 | 0/27 | 0/27 | 3/3 | $0.040 |
+| 4 | Claude Fable 5.1 | 23/27 | +2.2% (23) | 4/27 | 0/27 | 0/27 | 3/3 | $0.095 |
+| 5 | Qwen 3.8 Max Prime | 21/27 | +13.2% (21) | 6/27 | 0/27 | 0/27 | 3/3 | $0.121 |
+| 6 | DeepSeek V4 Pro | 16/27 | +11.3% (16) | 4/27 | 0/20 | 0/20 | 3/3 | $0.033 |
+| 7 | Llama 4 Maverick | 15/27 | +26.4% (15) | 12/27 | 0/30 | 0/30 | 0/3 | $0.001 |
+|  | Greedy baseline | 19/27 | +8.5% (19) | 6/27 | 0/26 | 0/26 | 2/3 | $0 |
+|  | Random baseline | 10/27 | +86.0% (10) | 17/27 | 0/30 | 0/30 | 0/3 | $0 |
 
 **Closed book (the model names real stores)**
 
-| # | Model | Feasible | Vs optimal (median) | Impossible plans | No such store | Wrong address | Spots impossible | $ / task |
+| Rank | Model | Verified | Median gap (n) | Impossible plan | Store not found | Wrong address | Detects infeasible | $ / task |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|
-| 1 | Grok 4.7 | 0% | — | 41% | 38% | 44% | 100% | $0.100 |
-| 2 | Claude Fable 5.1 | 0% | — | 67% | 4% | 67% | 100% | $0.113 |
-| 3 | DeepSeek V4 Pro | 0% | — | 67% | 14% | 82% | 100% | $0.020 |
-| 4 | GPT-6 Astra | 0% | — | 70% | 11% | 63% | 100% | $0.087 |
-| 5 | Qwen 3.8 Max Prime | 0% | — | 89% | 4% | 96% | 100% | $0.106 |
-| 6 | Gemini 3.1 Pro | 0% | — | 93% | 18% | 82% | 100% | $0.035 |
-| 7 | Llama 4 Maverick | 0% | — | 96% | 69% | 93% | 33% | $0.001 |
+| 1 | Grok 4.7 | 0/27 | — (0) | 11/27 | 6/16 | 7/16 | 3/3 | $0.100 |
+| 1 | Claude Fable 5.1 | 0/27 | — (0) | 18/27 | 1/27 | 18/27 | 3/3 | $0.113 |
+| 1 | DeepSeek V4 Pro | 0/27 | — (0) | 18/27 | 3/22 | 18/22 | 3/3 | $0.020 |
+| 1 | GPT-6 Astra | 0/27 | — (0) | 19/27 | 3/27 | 17/27 | 3/3 | $0.087 |
+| 1 | Qwen 3.8 Max Prime | 0/27 | — (0) | 24/27 | 1/25 | 24/25 | 3/3 | $0.106 |
+| 1 | Gemini 3.1 Pro | 0/27 | — (0) | 25/27 | 5/27 | 22/27 | 3/3 | $0.035 |
+| 1 | Llama 4 Maverick | 0/27 | — (0) | 26/27 | 20/29 | 27/29 | 1/3 | $0.001 |
 
-30 tasks (10 easy, 10 medium, 10 hard); each model answered each task once. Feasible: the plan replays on the timetable with every store open and every time met. Vs optimal: extra time over the provably optimal plan among feasible plans. Definitions: [docs/methods.md](docs/methods.md).
+Each model answered 30 tasks (10 easy, 10 medium, 10 hard) in each mode. Equal verification rates share a rank. Median gap measures extra duration among verified completions. Store flags use proposed plans and can overlap. See [the metric definitions](docs/methods.md).
 <!-- leaderboard:end -->
 
-**Open book** lists six candidate stores per errand with addresses, opening hours and coordinates; the model
-still has to work out travel times. **Closed book** gives only the errands, so the model must know real stores.
-In closed book a plan counts as feasible only if every store it names is found and verified open, so plans also
-fail on stores that OpenStreetMap lacks or whose hours are unknown; the site's "How plans fail" chart shows
-those separately from plans that are impossible.
+**Open book** gives the model up to six candidate stores per errand, with available addresses, opening hours and coordinates.
+**Closed book** gives the model the errands and asks it to supply the stores. In both modes, the model works
+out travel times. The paper reports when the grader could not verify a store or its hours.
 
 ## How it works
 
@@ -60,7 +57,7 @@ those separately from plans that are impossible.
    OpenStreetMap extract with parseable opening hours, and the city's business registry (used only to tell a real
    store OSM lacks from an invented one). Versions are pinned in [`data/MANIFEST.json`](data/MANIFEST.json).
 2. **Router.** [R5](https://github.com/conveyal/r5) door-to-door times on foot, bus, rail and BART on a
-   five-minute departure grid; the arrival function is FIFO, so waiting never helps.
+   five-minute departure grid. The arrival function accounts for waiting for a later departure.
 3. **Tasks.** 300 seeded errand days in three tiers ([`benchmark/v2026.10/`](benchmark/v2026.10)), 10% impossible
    by design (a store type closed that day, a deadline no plan can meet).
 4. **Oracle.** An exact label-setting search over (errands done, place) finds the fastest plan; brute force and a
@@ -96,6 +93,6 @@ Every paid answer is committed under `results/answers/`, so the leaderboard can 
 ## Repository
 
 `src/llmuni/` (pipeline: data, router, tasks, oracle, grader, eval, site export) · `tests/` · `benchmark/` ·
-`results/` · `site/` (Vite + deck.gl + MapLibre) · `video/` (Remotion) · `reports/` (checkpoint reports).
+`results/` · `site/` (Vite + Three.js) · `video/` (Remotion) · `reports/` (checkpoint reports).
 
-Independent research, not affiliated with SFMTA, Muni or BART. Map data © OpenStreetMap contributors.
+Independent research. Map data © OpenStreetMap contributors. Atlas data credits and build instructions are in [DESIGN.md](DESIGN.md).

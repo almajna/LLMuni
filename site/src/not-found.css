@@ -1,0 +1,45 @@
+@font-face {
+  font-family: Geist;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2")
+    format("woff2");
+  font-display: swap;
+  font-weight: 100 900;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #0a0a0a;
+  color: #ededed;
+  font:
+    16px/1.65 Geist,
+    Arial,
+    sans-serif;
+  margin: 0;
+}
+header,
+main {
+  padding: 24px max(24px, calc((100% - 880px) / 2));
+}
+header {
+  border-bottom: 1px solid #262626;
+  font-weight: 600;
+}
+main {
+  padding-top: 64px;
+}
+h1 {
+  font-size: 40px;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+p {
+  color: #a1a1a1;
+}
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+a:focus-visible {
+  outline: 2px solid white;
+}

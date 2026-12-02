@@ -1,0 +1,21 @@
+    <div class="share-feedback feedback" role="status" aria-live="polite"></div>
+    <dialog class="share-dialog" aria-labelledby="share-title">
+      <h2 id="share-title">Share this replay</h2>
+      <label for="share-url">Copy this link to the selected errand day.</label>
+      <input id="share-url" readonly type="url" />
+      <form method="dialog"><button type="submit">Done</button></form>
+    </dialog>
+    <dialog class="evidence" aria-labelledby="record-title">
+      <header class="record-head">
+        <div><h2 id="record-title" data-record="title"></h2><p data-record="context"></p></div>
+        <form method="dialog"><button aria-label="Close answer"><svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button></form>
+      </header>
+      <p class="record-status" data-record="status" role="status"></p>
+      <div data-record="body" class="record-body" hidden>
+        <div class="record-verdict"><h3>Grader verdict</h3><strong data-record="verdict"></strong><p data-record="detail"></p></div>
+        <details><summary>User prompt</summary><pre data-record="prompt"></pre></details>
+        <details><summary>System instructions</summary><pre data-record="system"></pre></details>
+        <div class="record-answer"><h3>Final answer</h3><p data-record="repair"></p><pre data-record="answer"></pre></div>
+        <a href="@@RECORDS@@" class="text-link" data-record="source" target="_blank" rel="noopener">Open the saved run on GitHub</a>
+      </div>
+    </dialog>

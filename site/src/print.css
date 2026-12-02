@@ -1,0 +1,17 @@
+@media print {
+@page { size:auto; margin:16mm }
+:root { color-scheme:light;--bg:white;--panel:white;--surface:white;--text:#111;--muted:#333;--line:#ccc;--line-strong:#999;color:#111;background:white }
+body,.paper-layout,.paper-main {display:block;width:auto;max-width:none;margin:0;background:white;color:#111}
+.paper-toc,.paper-header,.paper-foot,.title-actions,.copy-cite,.feedback,.skip,dialog,.dev-todo,.route-live,noscript {display:none!important}
+.paper-title {padding:0 0 12pt}.paper-title h1 {font-size:30pt}.paper-section,.front-section {margin:14pt 0 0;padding:8pt 0 0}
+.paper-main h2 {font-size:17pt}.paper-main h3 {font-size:12pt;margin:10pt 0 4pt}h2,h3,h4,caption {break-after:avoid}
+p,li,.metric-glossary dd {font-size:10pt;orphans:3;widows:3}
+.paper-main .prose,.paper-section>p,.section-text {max-width:none}
+.paper-main a {color:#111;text-decoration:none}.paper-main a[href^="http"]::after {content:" (" attr(href) ")";font:8pt var(--mono);overflow-wrap:anywhere}
+figure,tr,.case-study,.metric-glossary>div {break-inside:avoid}
+.data-region {overflow:visible}
+th,td,.data-region tr>:first-child {position:static;background:white}
+th,td {font-size:9pt;padding:4pt}
+.paper-section pre {color:black;background:white}
+
+}

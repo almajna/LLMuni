@@ -1,0 +1,44 @@
+{
+  "/": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "bytes": 232089,
+    "canonical": true,
+    "title": true,
+    "article": true,
+    "matchesBuild": true
+  },
+  "/data/results.json": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "bytes": 20989
+  },
+  "/og.png": {
+    "status": 200,
+    "contentType": "image/png",
+    "bytes": 248573,
+    "matchesBuild": true
+  },
+  "/does-not-exist-paper": {
+    "status": 404,
+    "contentType": "text/html; charset=utf-8",
+    "bytes": 460,
+    "branded": true
+  },
+  "/site.webmanifest": {
+    "status": 200,
+    "contentType": "application/manifest+json; charset=utf-8",
+    "bytes": 222
+  },
+  "/robots.txt": {
+    "status": 200,
+    "contentType": "text/plain; charset=utf-8",
+    "bytes": 70
+  },
+  "/sitemap.xml": {
+    "status": 200,
+    "contentType": "application/xml",
+    "bytes": 157
+  },
+  "deployment": "dpl_7cdMoycai9deHhB8Y9AzE9ZDPYUp"
+}

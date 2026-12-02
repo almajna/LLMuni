@@ -8,8 +8,8 @@ web
 
 ## Stack
 
-Vite + deck.gl (TripsLayer, ScatterplotLayer) over a MapLibre dark basemap with no API key (brief section 2).
-Static site deployed to Vercel at the domain root. The data comes from the benchmark's own JSON outputs.
+Vite and Three.js with a locally bundled relief map. The benchmark data comes from the project's JSON outputs.
+The static site builds for hosting at the domain root.
 
 ## Users
 
@@ -39,7 +39,7 @@ The site updates whenever those files change; the `make finish` command rebuilds
 - Leaderboard: feasible %, median optimality gap, impossible-plan %, hallucination %, correct "impossible"
   calls, cost per task; per mode (closed book, open book, tool use) and per tier (easy, medium, hard).
 - Task explorer: 3D SF, each model's route replayed over time in its own color, the optimal route in gold,
-  red pulse and "CLOSED" when a plan reaches a closed store, and a timeline of each model's clock vs optimal.
+  failure labels for closed stores and missed deadlines, and a timeline for comparing each model against the optimal plan.
 - Numbers shown must be the benchmark's own outputs; pilot results are labeled as a pilot (n tasks).
 - Independent research project: no SFMTA/Muni/BART marks or official styling.
 

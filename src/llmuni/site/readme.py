@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections import defaultdict
+from statistics import median
 
 from llmuni.config import Config
 from llmuni.site.export import latest_run
@@ -29,55 +31,71 @@ def name(model: str) -> str:
     return NAMES.get(model, model)
 
 
-def pct(v) -> str:
-    return "—" if v is None else f"{v:.0f}%"
+def count_label(k: int, n: int) -> str:
+    return f"{k}/{n}" if n else "—"
 
 
-def gap(v) -> str:
-    return "—" if v is None else f"+{100 * v:.1f}%"
+def summarize_rows(rows: list[dict]) -> dict:
+    feasible = [g for g in rows if g["task_feasible"]]
+    verified = [g for g in feasible if g["status"] == "feasible"]
+    proposed = [g for g in rows if g["claimed_feasible"]]
+    impossible = [g for g in rows if not g["task_feasible"]]
+    gaps = [g["optimality_gap"] for g in verified if g["optimality_gap"] is not None]
+    return {
+        "k": len(verified), "n": len(feasible), "gap": median(gaps) if gaps else None, "n_gap": len(gaps),
+        "impossible_plan": sum(g["status"] in {"infeasible", "hallucinated", "wrong_address"} for g in feasible),
+        "absent": sum(g["hallucinated_store"] for g in proposed), "wrong": sum(g.get("wrong_address", False) for g in proposed),
+        "proposed": len(proposed), "unverified": sum(g["status"] == "unverifiable" for g in feasible),
+        "detected": sum(g["correct_infeasible_call"] is True for g in impossible), "infeasible": len(impossible),
+        "per_task": sum(g["cost_usd"] for g in rows) / len(rows),
+    }
 
 
-def leaderboard_md(results: dict, board: list[dict]) -> str:
+def leaderboard_md(results: dict, board: list[dict], scores: dict) -> str:
     n = results["n_tasks_by_tier"]
     lines = []
     for mode, title in (("open_book", "Open book (candidate stores listed)"), ("closed_book", "Closed book (the model names real stores)")):
         rows = [e for e in board if e["mode"] == mode]
         if not rows:
             continue
+        rows.sort(key=lambda e: e["model"].startswith("baseline:"))
         lines += [f"**{title}**", "",
-                  "| # | Model | Feasible | Vs optimal (median) | Impossible plans | No such store | Wrong address | Spots impossible | $ / task |",
+                  "| Rank | Model | Verified | Median gap (n) | Impossible plan | Store not found | Wrong address | Detects infeasible | $ / task |",
                   "|---:|---|---:|---:|---:|---:|---:|---:|---:|"]
-        rank = 0
+        models = [scores[(e["model"], mode)] for e in rows if not e["model"].startswith("baseline:")]
         for e in rows:
+            s = scores[(e["model"], mode)]
             baseline = e["model"].startswith("baseline:")
-            rank += 0 if baseline else 1
-            cost = "—" if baseline or e["cost_per_task_usd"] is None else f"${e['cost_per_task_usd']:.3f}"
-            lines.append(f"| {'' if baseline else rank} | {name(e['model'])} | {pct(e['feasible_pct'])} | {gap(e['median_gap'])} | "
-                         f"{pct(e['impossible_plan_pct'])} | {pct(e.get('hallucination_pct'))} | {pct(e.get('wrong_address_pct'))} | "
-                         f"{pct(e['correct_infeasible_pct'])} | {cost} |")
+            rank = "" if baseline else 1 + sum(other["k"] * s["n"] > s["k"] * other["n"] for other in models)
+            cost = "$0" if s["per_task"] == 0 else f"${s['per_task']:.3f}"
+            gap = "— (0)" if s["gap"] is None else f"{100 * s['gap']:+.1f}% ({s['n_gap']})"
+            lines.append(f"| {rank} | {name(e['model'])} | {count_label(s['k'], s['n'])} | {gap} | "
+                         f"{count_label(s['impossible_plan'], s['n'])} | {count_label(s['absent'], s['proposed'])} | "
+                         f"{count_label(s['wrong'], s['proposed'])} | {count_label(s['detected'], s['infeasible'])} | {cost} |")
         lines.append("")
-    lines.append(f"{sum(n.values())} tasks ({', '.join(f'{v} {k}' for k, v in n.items())}); each model answered each task once. "
-                 "Feasible: the plan replays on the timetable with every store open and every time met. Vs optimal: extra time "
-                 "over the provably optimal plan among feasible plans. Definitions: [docs/methods.md](docs/methods.md).")
+    lines.append(f"Each model answered {sum(n.values())} tasks ({', '.join(f'{v} {k}' for k, v in n.items())}) in each mode. "
+                 "Equal verification rates share a rank. Median gap measures extra duration among verified completions. "
+                 "Store flags use proposed plans and can overlap. See [the metric definitions](docs/methods.md).")
     return "\n".join(lines)
 
 
-def headline_md(results: dict, meta: dict) -> str:
-    per_model = results["per_model"]
-    h = results["headline"]
-    closed = {m: s["closed_book"] for m, s in per_model.items() if "closed_book" in s}
-    open_ = {m: s["open_book"] for m, s in per_model.items() if "open_book" in s}
-    best_open = max(open_.items(), key=lambda kv: ((kv[1]["feasible_pct"] or 0), -(kv[1]["median_gap"] or 9)))
-    worked = sum(1 for s in closed.values() if (s["feasible_pct"] or 0) > 0)
-    bullets = [
-        f"- **Open book:** {name(best_open[0])} leads: {pct(best_open[1]['feasible_pct'])} of its plans work on the timetable, "
-        f"a median {gap(best_open[1]['median_gap'])} slower than the provably optimal plan.",
-        f"- **Closed book:** {worked} of {len(closed)} models produced any plan that works when they had to name real stores themselves; "
-        f"the best model's impossible-plan rate was {pct(h['pct_impossible_best_model_closed_book'])}.",
-        f"- **{results['benchmark_version']}**, {meta['run']} run: {sum(results['n_tasks_by_tier'].values())} tasks x "
-        f"{len(per_model)} models x 2 modes, ${results.get('spend_usd_total', 0):.2f} of model calls in total.",
-    ]
-    return "\n".join(bullets)
+def headline_md(results: dict, run: str, scores: dict) -> str:
+    models = results["per_model"]
+    open_scores = [(m, scores[(m, "open_book")]) for m in models if (m, "open_book") in scores]
+    closed = [scores[(m, "closed_book")] for m in models if (m, "closed_book") in scores]
+    lines = []
+    if open_scores:
+        best = max((s for _, s in open_scores), key=lambda s: s["k"] / s["n"] if s["n"] else 0)
+        leaders = [name(m) for m, s in open_scores if s["k"] * best["n"] == best["k"] * s["n"]]
+        lines.append(f"- **Open book.** {' and '.join(leaders)} led on verified completions "
+                     f"({count_label(best['k'], best['n'])} feasible days per leading model).")
+    if closed:
+        attempts = sum(s["n"] for s in closed)
+        lines.append(f"- **Closed book.** The grader verified {sum(s['k'] for s in closed)}/{attempts} "
+                     f"answers on feasible days. It lacked sufficient evidence to resolve {sum(s['unverified'] for s in closed)}/{attempts}.")
+    lines.append(f"- **{results['benchmark_version']}** covered {sum(results['n_tasks_by_tier'].values())} tasks in the {run} run, "
+                 f"with {len(models)} models. Model calls cost ${results.get('spend_usd_total', 0):.2f}.")
+    return "\n".join(lines)
 
 
 def run_readme(cfg: Config) -> None:
@@ -87,9 +105,15 @@ def run_readme(cfg: Config) -> None:
     run, folder = found
     results = json.loads((folder / "results.json").read_text(encoding="utf-8"))
     board = json.loads((folder / "leaderboard.json").read_text(encoding="utf-8"))
+    grouped = defaultdict(list)
+    for line in (folder / "grades.jsonl").read_text(encoding="utf-8").splitlines():
+        g = json.loads(line)
+        model = f"baseline:{g['model']}" if g["baseline"] else g["model"]
+        grouped[(model, g["mode"])].append(g)
+    scores = {key: summarize_rows(rows) for key, rows in grouped.items()}
     readme = cfg.root / "README.md"
     text = readme.read_text(encoding="utf-8")
-    for block, body in (("headline", headline_md(results, {"run": run})), ("leaderboard", leaderboard_md(results, board))):
+    for block, body in (("headline", headline_md(results, run, scores)), ("leaderboard", leaderboard_md(results, board, scores))):
         pattern = re.compile(rf"(<!-- {block}:start -->)(.*?)(<!-- {block}:end -->)", re.S)
         if not pattern.search(text):
             raise ValueError(f"README.md has no <!-- {block}:start --> / <!-- {block}:end --> markers")

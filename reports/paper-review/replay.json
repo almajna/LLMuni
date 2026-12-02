@@ -1,0 +1,157 @@
+{
+  "url": "http://127.0.0.1:4198",
+  "camera": [
+    "zoom in",
+    "zoom out",
+    "rotate",
+    "reset",
+    "flat initial view",
+    "optional 3D relief",
+    "returned to plan",
+    "Three.js lazy-loaded after toggle"
+  ],
+  "reducedMotion": {
+    "clockSamplesAt100ms": {
+      "reduce": [
+        675,
+        675,
+        675,
+        675,
+        675,
+        675,
+        675,
+        675,
+        675,
+        675,
+        681,
+        681,
+        681,
+        681,
+        681
+      ],
+      "no-preference": [
+        675,
+        675.5,
+        676,
+        677,
+        677.5,
+        678,
+        678.5,
+        679,
+        680,
+        680.5,
+        681,
+        681.5,
+        682,
+        683,
+        683.5
+      ]
+    },
+    "behavior": "With reduced motion, the replay holds each frame for one second. Camera changes are immediate. Playback always starts upon request."
+  },
+  "share": {
+    "state": "task=hard-010&mode=closed_book&tier=medium&model=openai%2Fgpt-6-astra",
+    "restored": true
+  },
+  "modal": {
+    "prompt": 841,
+    "system": 1066,
+    "answer": 1025,
+    "verdict": 13,
+    "detail": 71,
+    "source": "https://github.com/almajna/LLMuni/blob/320b149c9a7aaee5d6a8cacee3b06656b6d031f3/results/answers/reasoning-medium_max8000/openai_gpt-6-astra/closed_book/v2026.10-hard-010.json"
+  },
+  "tasks": {
+    "open_book": [
+      "v2026.10-easy-005",
+      "v2026.10-easy-008",
+      "v2026.10-easy-009",
+      "v2026.10-easy-014",
+      "v2026.10-easy-015",
+      "v2026.10-easy-023",
+      "v2026.10-easy-033",
+      "v2026.10-easy-037",
+      "v2026.10-easy-039",
+      "v2026.10-easy-083",
+      "v2026.10-medium-002",
+      "v2026.10-medium-005",
+      "v2026.10-medium-009",
+      "v2026.10-medium-018",
+      "v2026.10-medium-044",
+      "v2026.10-medium-047",
+      "v2026.10-medium-064",
+      "v2026.10-medium-072",
+      "v2026.10-medium-096",
+      "v2026.10-medium-098",
+      "v2026.10-hard-006",
+      "v2026.10-hard-009",
+      "v2026.10-hard-010",
+      "v2026.10-hard-013",
+      "v2026.10-hard-018",
+      "v2026.10-hard-020",
+      "v2026.10-hard-023",
+      "v2026.10-hard-048",
+      "v2026.10-hard-068",
+      "v2026.10-hard-098"
+    ],
+    "closed_book": [
+      "v2026.10-easy-005",
+      "v2026.10-easy-008",
+      "v2026.10-easy-009",
+      "v2026.10-easy-014",
+      "v2026.10-easy-015",
+      "v2026.10-easy-023",
+      "v2026.10-easy-033",
+      "v2026.10-easy-037",
+      "v2026.10-easy-039",
+      "v2026.10-easy-083",
+      "v2026.10-medium-002",
+      "v2026.10-medium-005",
+      "v2026.10-medium-009",
+      "v2026.10-medium-018",
+      "v2026.10-medium-044",
+      "v2026.10-medium-047",
+      "v2026.10-medium-064",
+      "v2026.10-medium-072",
+      "v2026.10-medium-096",
+      "v2026.10-medium-098",
+      "v2026.10-hard-006",
+      "v2026.10-hard-009",
+      "v2026.10-hard-010",
+      "v2026.10-hard-013",
+      "v2026.10-hard-018",
+      "v2026.10-hard-020",
+      "v2026.10-hard-023",
+      "v2026.10-hard-048",
+      "v2026.10-hard-068",
+      "v2026.10-hard-098"
+    ]
+  },
+  "recordsVerified": 60,
+  "taskChecks": [
+    "correct task and condition",
+    "7 model itineraries",
+    "matching request",
+    "scrubber at departure",
+    "departure clock"
+  ],
+  "transport": [
+    "reader-triggered play and pause",
+    "3× speed",
+    "scrubber input and Home",
+    "next and previous arrival and service end",
+    "timed deadline transition",
+    "model without timed stops disables transport"
+  ],
+  "fallbacks": [
+    "no-WebGL plan and keyboard-accessible controls",
+    "no-JavaScript map, legend and stop sequence",
+    "current selection prints with SVG, correct stop sequence and condition"
+  ],
+  "figureWidths": [
+    320,
+    390,
+    768,
+    1440
+  ]
+}

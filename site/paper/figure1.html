@@ -1,0 +1,59 @@
+<div id="explorer" class="route-example" tabindex="-1">
+  <figure id="fig-1" aria-labelledby="route-caption">
+    <div class="route-live day-picker">
+      <label for="route-day">Errand day</label>
+      <select id="route-day" class="task-select">@@TASK_OPTIONS@@</select>
+      <span class="day-context"></span>
+    </div>
+    <div id="route-map" class="map" tabindex="-1" role="group" aria-label="Route map of San Francisco" aria-describedby="route-caption">
+      <img class="figure-plan" src="/figure1.svg" width="792" height="336" alt="@@MAP_ALT@@" />
+      <img class="print-fallback-plan" src="/figure1-print.svg" width="792" height="336" loading="lazy" alt="@@MAP_ALT@@" />
+      <div class="map-inset" aria-hidden="true"></div>
+      <p class="map-status" role="status"></p>
+      <p class="route-message" role="status"></p>
+      <div class="camera route-live" role="group" aria-label="Map view">
+        <button type="button" data-camera="relief" hidden aria-pressed="false">3D relief</button>
+        <button type="button" data-camera="rotate" aria-label="Rotate map" title="Rotate map"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 9a7 7 0 1 1-2-4l2 2m0-5v5h-5"/></svg></button>
+        <button type="button" data-camera="in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+        <button type="button" data-camera="out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button>
+        <button type="button" data-camera="reset" aria-label="Reset map view" title="Reset map view"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/><circle cx="10" cy="10" r="2"/></svg></button>
+      </div>
+    </div>
+    <div class="transport route-live" role="group" aria-label="Replay time controls">
+      <button type="button" class="play" aria-pressed="false" aria-label="Play replay">
+        <svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 3 10 7-10 7z"/></svg>
+        <svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3v14m6-14v14"/></svg>
+      </button>
+      <span class="clock-text"></span>
+      <div class="seek">
+        <div class="dwell-rail" aria-hidden="true"></div>
+        <input class="scrub" type="range" aria-label="Replay time" />
+        <div class="timeline" aria-hidden="true"><span class="timeline-start"></span><span class="dwell-key">At a stop</span><span class="timeline-end"></span></div>
+      </div>
+      <div class="step-controls">
+        <button type="button" class="event-step" data-step="-1" aria-label="Previous event" title="Previous event"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4v12m11-12-8 6 8 6z"/></svg></button>
+        <button type="button" class="event-step" data-step="1" aria-label="Next event" title="Next event"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 4v12M5 4l8 6-8 6z"/></svg></button>
+        <button type="button" class="speed" aria-label="Replay speed 1×, 6 minutes per second" title="6 replay minutes per second">1×</button>
+      </div>
+    </div>
+    <div class="route-static"><ul class="route-legend" aria-label="Route legend">@@STATIC_LEGEND@@</ul></div>
+    <div class="figure-print"><ul class="route-legend print-legend"></ul></div>
+    <div class="route-live">
+      <ul class="unit-list route-legend" aria-label="Route legend, select an itinerary to inspect it"></ul>
+      <p class="replay-cue"><strong class="cue-unit"></strong><span class="cue-state"></span></p>
+    </div>
+    <figcaption id="route-caption">
+      <strong>Figure 1.</strong> <span class="route-static">@@DEFAULT_CAPTION@@</span><span class="route-live caption-text"></span>
+    </figcaption>
+    <noscript><p class="static-finding">@@DEFAULT_FINDING@@</p></noscript>
+    <div class="figure-print print-itinerary"><p class="print-label"></p><p class="print-note"></p><ol class="stop-sequence"></ol></div>
+    <div class="figure-reading route-live">
+      <details class="sequence-detail">
+        <summary class="sequence-label">Stop sequence</summary>
+        <p class="sequence-note"></p><ol class="stop-sequence"></ol>
+      </details>
+      <details class="brief-detail"><summary>Errand brief</summary><p class="day-request"></p></details>
+    </div>
+    <details class="figure-reading route-static static-sequence"><summary>Stop sequences and verdicts</summary>@@DEFAULT_SEQUENCE@@</details>
+  </figure>
+</div>

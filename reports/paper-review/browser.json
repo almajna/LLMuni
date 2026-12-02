@@ -1,0 +1,58 @@
+{
+  "390": {
+    "pixelsChanged": 79015,
+    "viewport": 351000,
+    "pageWidth": 390,
+    "h1": "Geist, \"Geist Fallback\", sans-serif",
+    "bg": "rgb(10, 10, 10)",
+    "abstractWords": 162,
+    "mapHeight": 320,
+    "axeOpen": [],
+    "axeClosed": [],
+    "axeDialog": [],
+    "pageErrors": []
+  },
+  "768": {
+    "pixelsChanged": 67652,
+    "viewport": 691200,
+    "pageWidth": 768,
+    "h1": "Geist, \"Geist Fallback\", sans-serif",
+    "bg": "rgb(10, 10, 10)",
+    "abstractWords": 162,
+    "mapHeight": 320,
+    "pageErrors": []
+  },
+  "1024": {
+    "pixelsChanged": 78325,
+    "viewport": 921600,
+    "pageWidth": 1024,
+    "h1": "Geist, \"Geist Fallback\", sans-serif",
+    "bg": "rgb(10, 10, 10)",
+    "abstractWords": 162,
+    "mapHeight": 387,
+    "pageErrors": []
+  },
+  "1440": {
+    "pixelsChanged": 260088,
+    "viewport": 1296000,
+    "pageWidth": 1440,
+    "h1": "Geist, \"Geist Fallback\", sans-serif",
+    "bg": "rgb(10, 10, 10)",
+    "abstractWords": 162,
+    "mapHeight": 448,
+    "axeOpen": [],
+    "axeClosed": [],
+    "axeDialog": [],
+    "pageErrors": []
+  },
+  "1920": {
+    "pixelsChanged": 98981,
+    "viewport": 1728000,
+    "pageWidth": 1920,
+    "h1": "Geist, \"Geist Fallback\", sans-serif",
+    "bg": "rgb(10, 10, 10)",
+    "abstractWords": 162,
+    "mapHeight": 448,
+    "pageErrors": []
+  }
+}

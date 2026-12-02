@@ -1,16 +1,35 @@
+import { resolve } from "node:path";
 import { defineConfig } from "vite";
+import { renderPaper } from "./paper/paper.mjs";
+import { writeFigureOne } from "./scripts/figure-one";
 
-// Static site at the domain root. Data comes from public/data, written by `npm run data` (committed, so hosts
-// can build without Python). The map libraries ship as their own chunks so a data-only update stays small.
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   base: "/",
+  plugins: [
+    {
+      name: "prerender-benchmark-paper",
+      buildStart() {
+        writeFigureOne(resolve("public"));
+      },
+      transformIndexHtml: {
+        order: "pre",
+        handler(html) {
+          return html.includes("@@METADATA@@")
+            ? renderPaper(html, command === "serve")
+            : html;
+        },
+      },
+    },
+  ],
   build: {
     target: "es2022",
-    chunkSizeWarningLimit: 1400,
     rollupOptions: {
+      input: { paper: resolve("index.html"), missing: resolve("404.html") },
       output: {
-        manualChunks: { maplibre: ["maplibre-gl"], deck: ["@deck.gl/core", "@deck.gl/layers", "@deck.gl/geo-layers", "@deck.gl/mapbox"] },
+        manualChunks(id) {
+          if (id.endsWith("/three.core.js")) return "three-core";
+        },
       },
     },
   },
-});
+}));
